@@ -43,8 +43,6 @@ export interface Deps {
   newId: () => string;
   auth: AuthPort;
   notifier: NotifierPort;
-  /** True only in a development build with the mock flag. Skips the Apple sign in gate. */
-  mock: boolean;
 }
 
 export interface Course { id: string; name: string; createdAt: number; items: SkeletonItem[] }
@@ -268,7 +266,6 @@ export class AppStore {
   }
 
   private async signedIn(): Promise<boolean> {
-    if (this.d.mock) return true;
     if (this.s.user) return true;
     const cur = await this.d.auth.current().catch(() => null);
     if (cur) { this.commit({ user: { id: cur.user } }, []); return true; }

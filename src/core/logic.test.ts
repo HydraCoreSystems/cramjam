@@ -7,7 +7,6 @@ import { BOOST_TEN, NO_ENTITLEMENT, PLAN_ANNUAL, PLAN_MONTHLY, applyActiveSubscr
 import { guessCourseForText, matchTopic } from "./intakeMatch";
 import { jwtExpiry, tokenStale } from "./jwt";
 import { capText } from "./limits";
-import { mockAllowed } from "./mockGate";
 import { planDailyNotifications, planDatedNotifications } from "./notifPlan";
 import { buildDayPlan, finalsBlocks, finalsTarget, planTargets } from "./plan";
 import { chunkText, topChunks } from "./retrieve";
@@ -392,12 +391,6 @@ describe("api client", () => {
 });
 
 describe("small pieces", () => {
-  it("allows the dev mock only in a development build with the flag", () => {
-    expect(mockAllowed(true, "1")).toBe(true);
-    expect(mockAllowed(false, "1")).toBe(false);
-    expect(mockAllowed(true, undefined)).toBe(false);
-    expect(mockAllowed(true, "0")).toBe(false);
-  });
   it("reads a JWT expiry and flags a stale token", () => {
     const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
     const tok = `${b64({ alg: "none" })}.${b64({ exp: 2000000000 })}.sig`;

@@ -58,7 +58,7 @@ export interface Harness {
   auth: { user: string | null };
 }
 
-export function harness(opts: { signedIn?: boolean; mock?: boolean; api?: Partial<Api>; app?: MemKV; chain?: MemKV; now?: number; clock?: { now: number } } = {}): Harness {
+export function harness(opts: { signedIn?: boolean; api?: Partial<Api>; app?: MemKV; chain?: MemKV; now?: number; clock?: { now: number } } = {}): Harness {
   const app = opts.app ?? new MemKV();
   const chain = opts.chain ?? new MemKV();
   const clock = opts.clock ?? { now: opts.now ?? new Date(2026, 10, 8, 10, 0, 0).getTime() };
@@ -80,7 +80,7 @@ export function harness(opts: { signedIn?: boolean; mock?: boolean; api?: Partia
     signOut: async () => { auth.user = null; },
   };
   const notifier: NotifierPort = { sync: async (dated, daily) => { notified.push({ dated, daily }); return true; } };
-  const deps: Deps = { kv: app, keychain: rawKV(chain), appString: rawKV(app), api, sha256, now: () => clock.now, newId: () => `id${++n}`, auth: authPort, notifier, mock: !!opts.mock };
+  const deps: Deps = { kv: app, keychain: rawKV(chain), appString: rawKV(app), api, sha256, now: () => clock.now, newId: () => `id${++n}`, auth: authPort, notifier };
   return { store: new AppStore(deps), deps, app, chain, buildCalls, askCalls, notified, clock, auth };
 }
 

@@ -158,11 +158,6 @@ describe("sign in, honest failures, and spending only on success", () => {
     expect(h.buildCalls[0].fingerprint).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it("the development mock skips the Apple gate only when the mock flag is on", async () => {
-    const h = harness({ signedIn: false, mock: true });
-    await h.store.init();
-    expect((await h.store.runBuild({ text: material("m"), courseId: null })).status).toBe("ok");
-  });
 });
 
 describe("purchases become entitlement and the Pro allowance counts down", () => {

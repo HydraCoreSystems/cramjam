@@ -4,7 +4,6 @@ import Constants from "expo-constants";
 import { SignIn } from "../components/SignIn";
 import { Body, Btn, Chip, H1, Kicker, Label, Note, Row, Screen } from "../components/ui";
 import { PRIVACY_URL, SUPPORT_URL, TERMS_URL } from "../core/links";
-import { mockGenerationEnabled } from "../core/mockGate";
 import { allowanceView } from "../core/selectors";
 import { iapAvailable, restore } from "../services/iap";
 import { useApp } from "../state/AppProvider";
@@ -27,7 +26,6 @@ export default function Settings() {
     <Screen>
       <Kicker>SETTINGS</Kicker>
       <H1>Settings</H1>
-      {mockGenerationEnabled() ? <Note tone="warn" title="DEVELOPMENT MOCK ON">Study sets, syllabus reading and tutoring are being faked by a development mock. This never ships.</Note> : null}
 
       <Label>YOUR PLAN</Label>
       <Body color={C.white}>{a.text}</Body>
@@ -37,8 +35,8 @@ export default function Settings() {
       </Row>
 
       <Label>SIGN IN WITH APPLE</Label>
-      {state.user || mockGenerationEnabled() ? (
-        <Row><Body color={C.white}>{state.user ? "Signed in." : "Skipped in development mock."}</Body>{state.user ? <Btn small kind="ghost" label="SIGN OUT" onPress={() => void store.signOut()} /> : null}</Row>
+      {state.user ? (
+        <Row><Body color={C.white}>Signed in.</Body><Btn small kind="ghost" label="SIGN OUT" onPress={() => void store.signOut()} /></Row>
       ) : <SignIn onDone={() => undefined} />}
 
       <Label>REMINDERS</Label>

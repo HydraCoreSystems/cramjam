@@ -6,7 +6,7 @@ on:
       build_number:
         description: "Build number (CFBundleVersion); must match ios.buildNumber in app.json"
         required: true
-        default: "3"
+        default: "4"
         type: string
       upload:
         description: "Upload to App Store Connect once the binary gate passes (off = build and gate only)"

@@ -2,8 +2,6 @@ import * as Crypto from "expo-crypto";
 import { PropsWithChildren, createContext, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { Platform } from "react-native";
 import { AppState, AppStore, Deps } from "../core/store";
-import { mockGenerationEnabled } from "../core/mockGate";
-import { appStorage } from "../lib/storage";
 import { appleAuth } from "../services/auth";
 import { makeApi } from "../services/apiFactory";
 import { activeSubscriptions, iapAvailable, listenForPurchases } from "../services/iap";
@@ -23,7 +21,6 @@ function realDeps(): Deps {
     newId: () => Crypto.randomUUID(),
     auth: appleAuth,
     notifier,
-    mock: mockGenerationEnabled(),
   };
 }
 
