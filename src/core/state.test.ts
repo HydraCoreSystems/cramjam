@@ -3,6 +3,7 @@ import { COUNTER_KEY, loadCounter, saveCounter } from "./counterStore";
 import { ApiError } from "./api";
 import { BOOST_TEN, PLAN_ANNUAL, PLAN_MONTHLY, PRO_MONTHLY_BUILDS, monthlyBuildsLeft } from "./entitlement";
 import { SyllabusDraft } from "./syllabus";
+import { AppStore } from "./store";
 import { MemKV, goodBuild, harness, material, rawKV } from "./testkit";
 
 const draftOf = (name: string): SyllabusDraft => ({ courseName: name, confirmed: false, items: [{ id: "i1", kind: "exam", label: "Final", date: "2026-12-10", weight: 40, detail: "", include: true }] });
@@ -240,5 +241,23 @@ describe("goodBuild fixture is accepted", () => {
     expect(out.build.questions.map(q => q.kind).sort()).toEqual(["fill", "match", "mcq", "short", "tf"]);
     expect(out.build.likely).toHaveLength(1);
     expect(goodBuild({ courseName: "", examDate: null, fingerprint: "", text: "" }).facts).toHaveLength(1);
+  });
+});
+
+describe("startup fails soft", () => {
+  it("a storage, keychain and sign in failure at launch leaves a ready, signed out, empty app", async () => {
+    const h = harness();
+    const boom = async () => { throw new Error("native failure"); };
+    h.deps.kv.get = boom as typeof h.deps.kv.get;
+    h.deps.keychain.get = boom;
+    h.deps.appString.get = boom;
+    h.deps.auth.current = boom;
+    const store = new AppStore(h.deps);
+    await expect(store.init()).resolves.toBeUndefined();
+    const s = store.getState();
+    expect(s.ready).toBe(true);
+    expect(s.user).toBeNull();
+    expect(s.courses).toEqual([]);
+    expect(s.counter).toEqual({ builds: 0, courses: 0, mocks: 0 });
   });
 });

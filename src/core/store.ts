@@ -149,8 +149,10 @@ export class AppStore {
   // Loading and saving --------------------------------------------------------
 
   async init(): Promise<void> {
-    const { kv } = this.d;
     const now = this.d.now();
+    // Startup reads fail soft: a storage, keychain or sign in failure leaves the app running
+    // signed out with empty data, never aborts it.
+    const kv = { get: async <T,>(key: string, fallback: T): Promise<T> => { try { return (await this.d.kv.get<T>(key, fallback)) ?? fallback; } catch { return fallback; } } };
     const [meta, courses, srs, answers, mistakes, mock, index, counter, user] = await Promise.all([
       kv.get<Partial<Pick<AppState, "entitlement" | "proUsage" | "activity" | "sessions" | "settings">>>(K.meta, {}),
       kv.get<Course[]>(K.courses, []),
@@ -159,10 +161,10 @@ export class AppStore {
       kv.get<Mistake[]>(K.mistakes, []),
       kv.get<AppState["mock"]>(K.mock, { active: null, reports: [] }),
       kv.get<string[]>(K.index, []),
-      this.counter.load(),
-      this.d.auth.current().catch(() => null),
+      this.counter.load().catch(() => this.counter.value),
+      Promise.resolve().then(() => this.d.auth.current()).catch(() => null),
     ]);
-    const loaded = await Promise.all(index.map(id => kv.get<FullBuild | null>(K.build(id), null)));
+    const loaded = await Promise.all((Array.isArray(index) ? index : []).map(id => kv.get<FullBuild | null>(K.build(id), null)));
     const builds: Record<string, FullBuild> = {};
     for (const b of loaded) if (b) builds[b.id] = b;
     const month = monthKey(now);

@@ -3,9 +3,12 @@ import { Platform } from "react-native";
 import { NotifierPort } from "../core/store";
 import { NOTIF_PREFIX } from "../core/notifPlan";
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({ shouldPlaySound: false, shouldSetBadge: false, shouldShowBanner: true, shouldShowList: true }),
-});
+// Runs at import time, so it must not be able to throw into startup.
+try {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({ shouldPlaySound: false, shouldSetBadge: false, shouldShowBanner: true, shouldShowList: true }),
+  });
+} catch { /* notifications unavailable: the app runs without them */ }
 
 async function permitted(ask: boolean): Promise<boolean> {
   const cur = await Notifications.getPermissionsAsync();

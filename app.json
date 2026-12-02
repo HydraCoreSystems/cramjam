@@ -11,7 +11,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.gatheringmoss.cramjam",
       "usesAppleSignIn": true,
-      "buildNumber": "4"
+      "buildNumber": "5"
     },
     "android": {
       "package": "com.gatheringmoss.cramjam"
