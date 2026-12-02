@@ -2,6 +2,7 @@ import * as Crypto from "expo-crypto";
 import { PropsWithChildren, createContext, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { Platform } from "react-native";
 import { AppState, AppStore, Deps } from "../core/store";
+import { appStorage } from "../lib/storage";
 import { appleAuth } from "../services/auth";
 import { makeApi } from "../services/apiFactory";
 import { activeSubscriptions, iapAvailable, listenForPurchases } from "../services/iap";
@@ -31,12 +32,16 @@ export function AppProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     let off = () => undefined as void;
     (async () => {
-      await store.init();
-      if (!iapAvailable()) return;
-      off = listenForPurchases(p => store.recordPurchase(p), () => undefined);
-      // Refresh Pro from the store at launch. If the store is unreachable the saved entitlement
-      // keeps working until its own end date.
-      try { await store.recordActiveSubscriptions(await activeSubscriptions()); } catch { /* offline */ }
+      // Startup must never abort the app: every native call below fails soft into a signed out,
+      // empty state (init) or simply skips the optional piece (store listener, Pro refresh).
+      try { await store.init(); } catch { /* init also guards itself; this is the last backstop */ }
+      try {
+        if (!iapAvailable()) return;
+        off = listenForPurchases(p => store.recordPurchase(p), () => undefined);
+        // Refresh Pro from the store at launch. If the store is unreachable the saved entitlement
+        // keeps working until its own end date.
+        await store.recordActiveSubscriptions(await activeSubscriptions());
+      } catch { /* store unavailable or offline */ }
     })();
     return () => { off(); };
   }, [store]);
