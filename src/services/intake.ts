@@ -43,8 +43,13 @@ export async function fromPhoto(source: "camera" | "library"): Promise<IntakeRes
  * directly, .docx is unzipped and read in JS, and photos or screenshots go through on device text recognition. PDF, legacy .doc and slide
  * files need a native reader this build does not include, so the student is told plainly.
  */
+export const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+export const DOC_MIME = "application/msword";
+// iOS resolves each entry to a UTType; "application/*" resolves to nothing there, so Word types are listed explicitly.
+export const FILE_PICKER_TYPES = ["text/*", "application/pdf", "image/*", DOC_MIME, DOCX_MIME, "application/*"];
+
 export async function fromFile(): Promise<IntakeResult> {
-  const res = await DocumentPicker.getDocumentAsync({ type: ["text/*", "application/pdf", "image/*", "application/*"], copyToCacheDirectory: true, multiple: false });
+  const res = await DocumentPicker.getDocumentAsync({ type: FILE_PICKER_TYPES, copyToCacheDirectory: true, multiple: false });
   if (res.canceled || !res.assets?.[0]) return { ok: false, message: "", cancelled: true };
   const a = res.assets[0];
   const name = a.name ?? "file";
@@ -54,7 +59,7 @@ export async function fromFile(): Promise<IntakeResult> {
   if (mime === "application/pdf" || lower.endsWith(".pdf")) {
     return { ok: false, message: `${name} is a PDF. CramJam can't read text out of PDFs on the device yet. Take a photo or screenshot of the pages, or open the PDF, copy the text, and paste it here.` };
   }
-  if (lower.endsWith(".docx")) {
+  if (mime === DOCX_MIME || lower.endsWith(".docx")) {
     try {
       const text = await extractDocxText(await new File(a.uri).bytes());
       if (!text) return { ok: false, message: `${name} has no text in it.` };
@@ -63,7 +68,7 @@ export async function fromFile(): Promise<IntakeResult> {
       return { ok: false, message: `${name} could not be read as a Word document. Export it as a PDF or text file, or paste the text here.` };
     }
   }
-  if (/\.(doc|pptx?|key|pages|rtf)$/.test(lower)) {
+  if (mime === DOC_MIME || /\.(doc|pptx?|key|pages|rtf)$/.test(lower)) {
     return { ok: false, message: `${name} needs a reader CramJam doesn't have yet. Export it as a PDF or text file, take a photo of the pages, or paste the text here.` };
   }
   try {
