@@ -1,6 +1,7 @@
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
+import { extractDocxText } from "../core/docx";
 import { extractTextFromImage, isSupported as ocrSupported } from "expo-text-extractor";
 
 export type IntakeResult = { ok: true; text: string; label: string } | { ok: false; message: string; cancelled?: boolean };
@@ -39,7 +40,7 @@ export async function fromPhoto(source: "camera" | "library"): Promise<IntakeRes
 
 /**
  * Picks a file and reads its text on the device. Plain text, Markdown, HTML and CSV are read
- * directly and photos or screenshots go through on device text recognition. PDF, Word and slide
+ * directly, .docx is unzipped and read in JS, and photos or screenshots go through on device text recognition. PDF, legacy .doc and slide
  * files need a native reader this build does not include, so the student is told plainly.
  */
 export async function fromFile(): Promise<IntakeResult> {
@@ -53,7 +54,16 @@ export async function fromFile(): Promise<IntakeResult> {
   if (mime === "application/pdf" || lower.endsWith(".pdf")) {
     return { ok: false, message: `${name} is a PDF. CramJam can't read text out of PDFs on the device yet. Take a photo or screenshot of the pages, or open the PDF, copy the text, and paste it here.` };
   }
-  if (/\.(docx?|pptx?|key|pages|rtf)$/.test(lower)) {
+  if (lower.endsWith(".docx")) {
+    try {
+      const text = await extractDocxText(await new File(a.uri).bytes());
+      if (!text) return { ok: false, message: `${name} has no text in it.` };
+      return { ok: true, text, label: name };
+    } catch {
+      return { ok: false, message: `${name} could not be read as a Word document. Export it as a PDF or text file, or paste the text here.` };
+    }
+  }
+  if (/\.(doc|pptx?|key|pages|rtf)$/.test(lower)) {
     return { ok: false, message: `${name} needs a reader CramJam doesn't have yet. Export it as a PDF or text file, take a photo of the pages, or paste the text here.` };
   }
   try {
