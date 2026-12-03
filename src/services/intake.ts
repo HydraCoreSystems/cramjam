@@ -44,7 +44,21 @@ export async function fromPhoto(source: "camera" | "library"): Promise<IntakeRes
  * files need a native reader this build does not include, so the student is told plainly.
  */
 export async function fromFile(): Promise<IntakeResult> {
-  const res = await DocumentPicker.getDocumentAsync({ type: ["text/*", "application/pdf", "image/*", "application/*"], copyToCacheDirectory: true, multiple: false });
+  // "application/*" alone resolves to nothing in expo-document-picker's iOS code, which
+  // grayed out Word files in the picker. The two explicit mime types below are what
+  // actually makes .doc/.docx selectable there.
+  const res = await DocumentPicker.getDocumentAsync({
+    type: [
+      "text/*",
+      "application/pdf",
+      "image/*",
+      "application/*",
+      "application/msword",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ],
+    copyToCacheDirectory: true,
+    multiple: false,
+  });
   if (res.canceled || !res.assets?.[0]) return { ok: false, message: "", cancelled: true };
   const a = res.assets[0];
   const name = a.name ?? "file";
@@ -54,7 +68,11 @@ export async function fromFile(): Promise<IntakeResult> {
   if (mime === "application/pdf" || lower.endsWith(".pdf")) {
     return { ok: false, message: `${name} is a PDF. CramJam can't read text out of PDFs on the device yet. Take a photo or screenshot of the pages, or open the PDF, copy the text, and paste it here.` };
   }
-  if (lower.endsWith(".docx")) {
+  // Routed by mime type as well as the .docx extension: a file picked through the Word
+  // mime type above isn't guaranteed to keep a .docx name (e.g. an iCloud/share-sheet
+  // picked file can arrive with a generic or missing extension).
+  const isDocx = lower.endsWith(".docx") || mime === "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  if (isDocx) {
     try {
       const text = await extractDocxText(await new File(a.uri).bytes());
       if (!text) return { ok: false, message: `${name} has no text in it.` };
@@ -63,7 +81,11 @@ export async function fromFile(): Promise<IntakeResult> {
       return { ok: false, message: `${name} could not be read as a Word document. Export it as a PDF or text file, or paste the text here.` };
     }
   }
-  if (/\.(doc|pptx?|key|pages|rtf)$/.test(lower)) {
+  // Legacy .doc (application/msword) is OLE2 binary, not the zip-based format docx.ts
+  // reads -- routed here, by mime type as well as extension, rather than falling through
+  // to the plain-text read below.
+  const isLegacyDoc = mime === "application/msword";
+  if (isLegacyDoc || /\.(doc|pptx?|key|pages|rtf)$/.test(lower)) {
     return { ok: false, message: `${name} needs a reader CramJam doesn't have yet. Export it as a PDF or text file, take a photo of the pages, or paste the text here.` };
   }
   try {

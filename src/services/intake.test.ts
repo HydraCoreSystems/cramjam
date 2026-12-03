@@ -1,8 +1,17 @@
 import JSZip from "jszip";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ asset: { uri: "file:///x", name: "", mimeType: "" }, bytes: new Uint8Array() as Uint8Array }));
-vi.mock("expo-document-picker", () => ({ getDocumentAsync: async () => ({ canceled: false, assets: [state.asset] }) }));
+const state = vi.hoisted(() => ({
+  asset: { uri: "file:///x", name: "", mimeType: "" },
+  bytes: new Uint8Array() as Uint8Array,
+  lastDocumentPickerOptions: undefined as { type?: string[] } | undefined,
+}));
+vi.mock("expo-document-picker", () => ({
+  getDocumentAsync: async (options: { type?: string[] }) => {
+    state.lastDocumentPickerOptions = options;
+    return { canceled: false, assets: [state.asset] };
+  },
+}));
 vi.mock("expo-image-picker", () => ({}));
 vi.mock("expo-text-extractor", () => ({ extractTextFromImage: async () => [], isSupported: false }));
 vi.mock("expo-file-system", () => ({
@@ -56,6 +65,34 @@ describe("fromFile Word handling", () => {
 
   it.each(["syllabus.doc", "deck.pptx", "a.key", "a.pages", "a.rtf"])("still rejects %s with the reader message", async name => {
     state.asset.name = name;
+    const r = await fromFile();
+    expect(r.ok).toBe(false);
+    expect(r.ok === false && r.message).toContain("needs a reader CramJam doesn't have yet");
+  });
+
+  // Regression: "application/*" alone resolves to nothing in expo-document-picker's
+  // iOS code, which grayed out Word files (.docx and .doc) in the picker -- these two
+  // explicit mime types are what makes them selectable there.
+  it("asks the picker for both Word mime types, not just application/*", async () => {
+    state.asset.name = "syllabus.docx";
+    state.bytes = await makeDocx(`<w:p><w:r><w:t>Exam 1</w:t></w:r></w:p>`);
+    await fromFile();
+    expect(state.lastDocumentPickerOptions?.type).toContain("application/msword");
+    expect(state.lastDocumentPickerOptions?.type).toContain(
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    );
+  });
+
+  it("routes a .docx by mime type alone, when the picked file's name doesn't end in .docx", async () => {
+    state.asset.name = "Crystal's Syllabus"; // e.g. a share-sheet/iCloud pick with no extension
+    state.asset.mimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    state.bytes = await makeDocx(`<w:p><w:r><w:t>Exam 1 on Oct 5</w:t></w:r></w:p>`);
+    expect(await fromFile()).toEqual({ ok: true, text: "Exam 1 on Oct 5", label: "Crystal's Syllabus" });
+  });
+
+  it("routes a legacy .doc by mime type alone to the reader message, not the plain-text fallback", async () => {
+    state.asset.name = "Old Syllabus"; // no .doc extension to key off of
+    state.asset.mimeType = "application/msword";
     const r = await fromFile();
     expect(r.ok).toBe(false);
     expect(r.ok === false && r.message).toContain("needs a reader CramJam doesn't have yet");
