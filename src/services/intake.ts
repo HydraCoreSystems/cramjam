@@ -43,9 +43,9 @@ export async function fromPhoto(source: "camera" | "library"): Promise<IntakeRes
  * directly, .docx is unzipped and read in JS, and photos or screenshots go through on device text recognition. PDF, legacy .doc and slide
  * files need a native reader this build does not include, so the student is told plainly.
  */
-export const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 export const DOC_MIME = "application/msword";
-// iOS resolves each entry to a UTType; "application/*" resolves to nothing there, so Word types are listed explicitly.
+export const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+/** "application/*" resolves to nothing in expo-document-picker's iOS code, so Word types are listed explicitly. */
 export const FILE_PICKER_TYPES = ["text/*", "application/pdf", "image/*", DOC_MIME, DOCX_MIME, "application/*"];
 
 export async function fromFile(): Promise<IntakeResult> {
