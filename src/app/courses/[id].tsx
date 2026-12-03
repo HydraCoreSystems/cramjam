@@ -5,7 +5,7 @@ import * as Crypto from "expo-crypto";
 import { Card } from "../../components/Card";
 import { DraftEditor } from "../../components/DraftEditor";
 import { Badge, Body, Btn, Empty, H1, Kicker, Label, Note, Ring, Row, Screen } from "../../components/ui";
-import { countdownLabel, formatDay, parseItemDate } from "../../core/dates";
+import { countdownLabel, formatDay, parseItemDate, topicDate } from "../../core/dates";
 import { gradeMath, upcomingItems } from "../../core/plan";
 import { buildsOf, courseReadiness, dueInfo } from "../../core/selectors";
 import { SkeletonItem, isTestKind } from "../../core/syllabus";
@@ -81,7 +81,7 @@ export default function CoursePage() {
         );
       }) : <Note tone="info">No dated items ahead. Edit the course to add exam, quiz or due dates.</Note>}
 
-      {topics.length ? <><Label>WEEKLY TOPICS</Label><Card>{topics.map(t => <Text key={t.id} style={{ color: C.lavender, lineHeight: 22 }}>• {t.label}{t.detail ? `: ${t.detail}` : ""}</Text>)}</Card></> : null}
+      {topics.length ? <><Label>WEEKLY TOPICS</Label><Card>{topics.map(t => <Text key={t.id} style={{ color: C.lavender, lineHeight: 22 }}>• {topicDate(t.date)}{t.label}{t.detail ? `: ${t.detail}` : ""}</Text>)}</Card></> : null}
       {others.length ? <><Label>GRADING, MATERIALS, OFFICE HOURS</Label><Card>{others.map(t => <Text key={t.id} style={{ color: C.lavender, lineHeight: 22 }}>• {t.label}{t.weight != null ? ` (${t.weight}%)` : ""}{t.detail ? `: ${t.detail}` : ""}</Text>)}</Card></> : null}
 
       <Label>STUDY SETS</Label>

@@ -425,3 +425,42 @@ describe("small pieces", () => {
     expect(HOUR * 24).toBe(DAY);
   });
 });
+
+import { hasDateField, syllabusTextLocked, draftProblems as _dp } from "./syllabus";
+import { topicDate } from "./dates";
+
+describe("build 8: syllabus lock, course name fill, topic class dates", () => {
+  it("locks syllabus text that came from a file or photo, not an empty paste box", () => {
+    expect(syllabusTextLocked("syllabus.docx")).toBe(true);
+    expect(syllabusTextLocked("")).toBe(false);
+  });
+
+  it("fills the course name from the server's top-level or course item, else from the text", () => {
+    let n = 0; const id = () => `i${n++}`;
+    expect(mapSyllabusResponse({ courseName: "BIO 201 Cell Biology", items: [] }, id).courseName).toBe("BIO 201 Cell Biology");
+    expect(mapSyllabusResponse({ items: [{ kind: "course", label: "CHEM 110" }] }, id).courseName).toBe("CHEM 110");
+    const mapped = mapSyllabusResponse({ items: [] }, id);
+    expect(parseSyllabus("HIST 101 Western Civ", mapped).draft.courseName).toBe("HIST 101 Western Civ");
+    expect(parseSyllabus("x", { ...mapped, courseName: "Server Name" }).draft.courseName).toBe("Server Name");
+  });
+
+  it("guesses a course name from common syllabus headers", () => {
+    expect(guessCourseName("Syllabus\nBIO 201: Cell Biology\nFall 2026")).toBe("BIO 201: Cell Biology");
+    expect(guessCourseName("Course Title: Intro to Ethics\nRoom 4")).toBe("Intro to Ethics");
+    expect(guessCourseName("BIO 201 Cell Biology Syllabus\nFall 2026")).toBe("BIO 201 Cell Biology");
+    expect(guessCourseName("Welcome to the class. Read this.")).toBe("");
+  });
+
+  it("gives weekly topics a calendar date field that is validated like other dates", () => {
+    expect(hasDateField("topic")).toBe(true);
+    expect(hasDateField("material")).toBe(false);
+    let n = 0;
+    const m = mapSyllabusResponse({ items: [{ kind: "topic", label: "Cell membranes", date: "2026-09-09" }, { kind: "topic", label: "Bad", date: "Tuesday" }] }, () => `t${n++}`);
+    expect(m.items[0].date).toBe("2026-09-09");
+    expect(m.items[1].date).toBeNull();
+    const draft = { courseName: "BIO", confirmed: false, items: [{ ...m.items[0], date: "2026-13-40" }] };
+    expect(_dp(draft).some(p => p.message.includes("Fix the date"))).toBe(true);
+    expect(topicDate("2026-09-09")).toMatch(/Sep 9/);
+    expect(topicDate(null)).toBe("");
+  });
+});

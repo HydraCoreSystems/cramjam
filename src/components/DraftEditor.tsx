@@ -1,6 +1,6 @@
 import { Switch, Text, View } from "react-native";
 import { parseItemDate } from "../core/dates";
-import { ITEM_KIND_LABEL, ItemKind, SkeletonItem, isDatedKind } from "../core/syllabus";
+import { ITEM_KIND_LABEL, ItemKind, SkeletonItem, hasDateField, isDatedKind } from "../core/syllabus";
 import { C } from "../theme";
 import { Badge, Btn, Field, Label, Row } from "./ui";
 
@@ -24,6 +24,7 @@ export function DraftEditor({ items, onChange, newId }: { items: SkeletonItem[];
             </Row>
             {group.map(it => {
               const dated = isDatedKind(it.kind);
+              const hasDate = hasDateField(it.kind);
               const badDate = !!it.date && !parseItemDate(it.date);
               const missingDate = dated && !it.date;
               return (
@@ -35,16 +36,16 @@ export function DraftEditor({ items, onChange, newId }: { items: SkeletonItem[];
                     <Switch value={it.include} onValueChange={v => patch(it.id, { include: v })} trackColor={{ true: C.green, false: C.dim }} accessibilityLabel={`Include ${it.label || "item"}`} />
                   </Row>
                   <Field value={it.label} onChangeText={t => patch(it.id, { label: t })} placeholder={it.kind === "officeHours" ? "Who and where" : "Name"} />
-                  {dated || it.kind === "grading" ? (
+                  {hasDate || it.kind === "grading" ? (
                     <Row>
-                      {dated ? (
+                      {hasDate ? (
                         <View style={{ flex: 1.4 }}>
-                          <Field value={it.date ?? ""} onChangeText={t => patch(it.id, { date: t.trim() ? t.trim() : null })} placeholder="YYYY-MM-DD" autoCapitalize="none" autoCorrect={false} keyboardType="numbers-and-punctuation" />
+                          <Field value={it.date ?? ""} onChangeText={t => patch(it.id, { date: t.trim() ? t.trim() : null })} placeholder={it.kind === "topic" ? "Class date YYYY-MM-DD" : "YYYY-MM-DD"} autoCapitalize="none" autoCorrect={false} keyboardType="numbers-and-punctuation" />
                         </View>
                       ) : null}
-                      <View style={{ flex: 1 }}>
+                      {it.kind !== "topic" ? <View style={{ flex: 1 }}>
                         <Field value={it.weight == null ? "" : String(it.weight)} onChangeText={t => patch(it.id, { weight: t.trim() === "" || isNaN(Number(t.replace("%", ""))) ? null : Number(t.replace("%", "")) })} placeholder="% of grade" keyboardType="decimal-pad" />
-                      </View>
+                      </View> : null}
                     </Row>
                   ) : null}
                   {badDate ? <Text style={{ color: C.red, fontWeight: "800" }}>CramJam can't read that date. Use YYYY-MM-DD.</Text> : null}
