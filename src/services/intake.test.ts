@@ -10,7 +10,7 @@ vi.mock("expo-file-system", () => ({
 }));
 
 import { extractDocxText } from "../core/docx";
-import { fromFile } from "./intake";
+import { fromFile, FILE_PICKER_TYPES } from "./intake";
 
 const WORD = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 async function makeDocx(body: string): Promise<Uint8Array> {
@@ -39,6 +39,18 @@ describe("extractDocxText", () => {
 
 describe("fromFile Word handling", () => {
   beforeEach(() => { state.asset = { uri: "file:///x", name: "", mimeType: "" }; });
+
+  it("lists both Word mime types in the picker type list", () => {
+    expect(FILE_PICKER_TYPES).toContain("application/msword");
+    expect(FILE_PICKER_TYPES).toContain("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+  });
+
+  it("routes a Word file by mime type when the name has no .docx ending", async () => {
+    state.asset.name = "syllabus";
+    state.asset.mimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    state.bytes = await makeDocx(`<w:p><w:r><w:t>Exam 1 on Oct 5</w:t></w:r></w:p>`);
+    expect(await fromFile()).toEqual({ ok: true, text: "Exam 1 on Oct 5", label: "syllabus" });
+  });
 
   it("accepts syllabus.docx and returns its text", async () => {
     state.asset.name = "syllabus.docx";
