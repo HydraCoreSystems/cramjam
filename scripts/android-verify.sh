@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Verifies a built Android App Bundle. Prints package, versionCode, versionName, the production JS
 # check and the signing check. Exits 1 if anything is off. Never prints keystore secrets.
-# Usage: android-verify.sh app-release.aab com.gatheringmoss.cramjam 1 1.0.0 path/to/bundletool.jar
+# Usage: android-verify.sh app-release.aab com.gatheringmoss.cramjam 1 1.0.0 path/to/bundletool.jar web-client-id
 set -euo pipefail
-AAB="$1"; WANT_PKG="$2"; WANT_CODE="$3"; WANT_NAME="$4"; BT="$5"
+AAB="$1"; WANT_PKG="$2"; WANT_CODE="$3"; WANT_NAME="$4"; BT="$5"; WANT_GCLIENT="$6"
 FAIL=0
 bt() { java -jar "$BT" "$@"; }
 echo "AAB: $(basename "$AAB")  size: $(wc -c < "$AAB") bytes  sha256: $(sha256sum "$AAB" | cut -d' ' -f1)"
@@ -32,6 +32,7 @@ if [ -z "$JS" ]; then echo "FAIL: no JS bundle in base/assets"; FAIL=1; else
   [ "$MAGIC" = "c61fbc03" ] || { echo "FAIL: not Hermes bytecode (expected c61fbc03)"; FAIL=1; }
   [ "$SIZE" -gt 500000 ] || { echo "FAIL: JS bundle is suspiciously small"; FAIL=1; }
   if unzip -p "$AAB" "$JS" | grep -aq "DEV MOCK"; then echo "FAIL: dev mock text found in the bundle"; FAIL=1; else echo "dev mock:    absent"; fi
+  if unzip -p "$AAB" "$JS" | grep -aqF "$WANT_GCLIENT"; then echo "google sign in: web client ID is in the bundle"; else echo "FAIL: Google web client ID not found in the bundle"; FAIL=1; fi
   if unzip -p "$AAB" "$JS" | grep -aq "cramjam-server.vercel.app"; then echo "server base: present"; else echo "FAIL: SERVER_BASE not found in bundle"; FAIL=1; fi
 fi
 

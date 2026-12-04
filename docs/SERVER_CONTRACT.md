@@ -37,3 +37,10 @@ The app says plainly, where material is picked, that the text of a syllabus or s
 
 ## Dev mock
 `src/dev/mockServer.ts` answers all three endpoints only when `__DEV__` and `EXPO_PUBLIC_MOCK_GENERATION=1`. The guard is inline in `src/services/apiFactory.ts`, and a production Hermes bundle contains none of the mock.
+
+## Sign in on Android (added with the Android build)
+Android signs in with Google. The Google ID token goes in the same Authorization Bearer slot the Apple identity token uses on iOS.
+The server must accept both:
+* Apple: iss https://appleid.apple.com, audience the iOS bundle ID.
+* Google: iss https://accounts.google.com, audience the OAuth Web client ID (the repository variable GOOGLE_WEB_CLIENT_ID), keys from Google's published JWKS. Google ID tokens last about an hour; the client renews them silently.
+Open decision for the server: the two providers give different subject IDs. The Apple client asks for no email scope, so there is nothing to link the two on. A person who uses both platforms is two accounts until the server links them (for example by a verified email, which would also need the iOS app to request it).

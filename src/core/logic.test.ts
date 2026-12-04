@@ -490,9 +490,10 @@ describe("Google Play purchases", () => {
     expect(applyActiveSubscriptions(on, [], T + 1000).until).toBeNull();
     expect(applyActiveSubscriptions(NO_ENTITLEMENT, [{ productId: PLAN_ANNUAL, isActive: true }], T).until).toBeNull();
   });
-  it("keeps Android selling off until an Android sign in exists", () => {
-    expect(ANDROID_SALES_ENABLED).toBe(false);
-    expect(canSell("android")).toBe(false);
+  it("sells on Android and iOS only", () => {
+    expect(ANDROID_SALES_ENABLED).toBe(true);
+    expect(canSell("android")).toBe(true);
     expect(canSell("ios")).toBe(true);
+    expect(canSell("web")).toBe(false);
   });
 });

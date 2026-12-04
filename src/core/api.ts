@@ -88,7 +88,7 @@ export function describeApiError(e: unknown, what: "build" | "syllabus" | "ask")
           ? "CramJam can't reach its server right now, so the syllabus can't be read. You can add the dates by hand instead. No Study Build is used."
           : "CramJam can't reach its server right now, so this can't be answered. Your saved material still works.";
     case "unauthorized":
-      return "Your sign in has expired. Sign in with Apple again, then retry. Nothing was spent.";
+      return "Your sign in has expired. Sign in again, then retry. Nothing was spent.";
     case "limit":
       return "You've reached an allowance for now. Nothing was spent.";
     case "bad-response":

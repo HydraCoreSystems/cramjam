@@ -3,7 +3,7 @@ import { PropsWithChildren, createContext, useContext, useEffect, useMemo, useSy
 import { Platform } from "react-native";
 import { AppState, AppStore, Deps } from "../core/store";
 import { appStorage } from "../lib/storage";
-import { appleAuth } from "../services/auth";
+import { accountAuth } from "../services/account";
 import { makeApi } from "../services/apiFactory";
 import { activeSubscriptions, iapAvailable, listenForPurchases } from "../services/iap";
 import { keychain } from "../services/keychain";
@@ -20,7 +20,7 @@ function realDeps(): Deps {
     sha256,
     now: () => Date.now(),
     newId: () => Crypto.randomUUID(),
-    auth: appleAuth,
+    auth: accountAuth,
     notifier,
   };
 }

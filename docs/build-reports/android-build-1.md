@@ -1,6 +1,8 @@
 # Android build 1 report (com.gatheringmoss.cramjam, versionName 1.0.0, versionCode 1)
 
-Status: code and workflow done and checked. The signed AAB has NOT been built yet. This session's sandbox cannot reach
+Status: code and workflow done and checked, Google sign in included. The Google button is a plain CramJam button labeled "SIGN IN WITH GOOGLE", not Google's branded button; swap it if Play review asks.
+
+Status detail: The signed AAB has NOT been built yet. This session's sandbox cannot reach
 Google's Maven or the Android SDK, and the upload keystore is Phil's secret, so the AAB is built by the GitHub Actions
 workflow "Android Build (AAB)". Nothing was uploaded to Google Play and nothing was submitted anywhere. iOS was not touched
 (build 8, branch claude/clever-einstein-mt86b5, is in review; this branch only adds to it).
@@ -22,15 +24,48 @@ This branch carries build 7 and 8 app changes because PR for build 8 is not merg
 5. Entitlement on Android (src/core/entitlement.ts): Play reports no expiry date. An active, purchased, unsuspended subscription
    with a purchase token grants Pro for 3 days, renewed by every launch and restore query, and ends when Play lists nothing active.
    Pending Play purchases grant nothing and are not finished. Boosts are credited once per purchase token.
-6. Sign in with Apple on Android: the module loads and does nothing; the existing screen already shows a plain message instead of
-   the button, and everything already built still opens and studies.
+6. Sign in: Apple stays iOS only and cannot break Android. Android gets Google sign in, see the section below.
 
-## Decision for Phil: Android selling is OFF
-`ANDROID_SALES_ENABLED = false` in src/core/entitlement.ts. Reason: the only account is Sign in with Apple, so an Android student
-cannot start a Study Build. Selling Pro or a Boost there would sell something unusable. With the flag off, the Android paywall shows
-the existing "purchases are on iPhone and iPad" note. To switch it on, set the flag true once the server accepts an Android sign in.
-The billing code and tests are already in place. Android therefore ships study only (free tier material import and studying,
-no new generation) until that is solved. This needs Lotus's server work and Phil's call.
+## Google sign in on Android (Phil's ruling) and selling
+* Android signs in with Google through @react-native-google-signin/google-signin 17.0.0 (Credential Manager). The Google ID token goes in
+  the same Bearer slot as Apple's token on iOS (src/services/googleAuth.ts, selected by src/services/account.ts). Stale tokens renew silently.
+  Apple sign in is unchanged and iOS only. The sign in screen shows a Google button on Android and says so plainly if the build has no client ID.
+* iOS isolation: the Google library is excluded from iOS autolinking (package.json expo.autolinking.ios and apple exclude lists).
+  `expo-modules-autolinking resolve --platform apple` lists no google-signin; Android lists it. No config plugin was added, so app.json,
+  Info.plist and the Podfile for iOS are unchanged. The iOS bundle still exports.
+* ANDROID_SALES_ENABLED is now true. Same product IDs as iOS.
+* The web client ID is baked in at build time from repository variable GOOGLE_WEB_CLIENT_ID. The workflow fails if it is missing, and the
+  verifier checks the ID is in the bundle.
+* Account parity is only half done. Same sign in slot and same server routes, but Apple and Google give different user IDs and nothing
+  links them, so one person on both platforms is two accounts (see "Server" below). A server decision, not a client one.
+* Small shared text change: the expired sign in message now says "Sign in again" instead of naming Apple.
+
+## Console side and secrets side items (for the desk to run in parallel)
+Google Cloud Console (one project for all of these):
+1. OAuth consent screen: set up for CramJam (app name, support email, privacy policy https://gatheringmoss.shop/pages/cramjam-privacy-policy),
+   scopes openid, email, profile only, and publish it to Production. If it stays in Testing, only listed test users can sign in.
+2. Create an OAuth client of type Web application. Its client ID (NNN-xxx.apps.googleusercontent.com) is the value of GOOGLE_WEB_CLIENT_ID.
+   It is public, not a secret. Hand the same ID to Lotus as the audience to accept.
+3. Create an OAuth client of type Android: package com.gatheringmoss.cramjam plus the SHA-1 of the UPLOAD key.
+4. Create a second Android OAuth client: same package plus the SHA-1 of the Play app signing key. Google shows it in Play Console under
+   App integrity once the app exists and Play App Signing is on. Play re-signs the app, so users on the Play build need this one.
+   (A third Android client with the debug or test key SHA-1 only if a sideloaded test build is wanted.)
+GitHub (HydraCoreSystems/cramjam, Settings, Secrets and variables, Actions):
+5. Secrets: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD (the upload keystore; if none exists,
+   create one with keytool and back it up somewhere safe, losing it means a Play key reset request). Values are set outside chat.
+6. Variable (not secret): GOOGLE_WEB_CLIENT_ID.
+7. The SHA-1 of the upload key (for item 3) comes from `keytool -list -v -keystore <file>`.
+Server (Lotus):
+8. Accept Google ID tokens: iss https://accounts.google.com, audience the Web client ID, Google JWKS. Details in docs/SERVER_CONTRACT.md.
+9. Decide how Apple and Google sign ins become one account, if the same person should be one account on both platforms. Needs a shared
+   key such as verified email; the Apple client currently requests none.
+Play Console (after the 72 hour window, not touched here):
+10. Create the app, turn on Play App Signing, first upload of the AAB, internal testing track with Phil and testers added.
+11. Create the three products listed below with the same prices as App Store Connect; add license testers to test purchases.
+12. Data safety form: the app sends study text to the server, and Google sign in gives the server an account ID and email address.
+13. Account deletion: Play requires an in app path and a web link for apps with accounts. CramJam has no delete account endpoint yet, so
+    this needs Lotus's server work before review.
+14. Terms link: the paywall's Terms of Use button points to Apple's standard EULA. That reads wrong on Android; point it to CramJam's own terms page.
 
 ## Play Console products to create (when the console side is set up)
 | Product ID | Type | Notes | Price |
@@ -42,16 +77,18 @@ no new generation) until that is solved. This needs Lotus's server work and Phil
 Prices: the app reads real prices from the store at runtime, so no price is stored in the code, and no document in the repo has
 them. I did not guess. Copy the three iOS prices from App Store Connect so the platforms match.
 Play product IDs only allow lowercase letters, digits, underscores and periods; these qualify.
-Selling stays off until the flag above is flipped, so the products are not needed for the first upload.
+Selling is on in this build, so create these before testing purchases on the internal track.
 
 ## Checks run in this session
 * `npx tsc --noEmit`: clean, exit 0.
 * `npx vitest run`: 4 files, 106 tests, all passed (101 before, 5 new for Google Play purchases and the sales flag).
+* `npx expo export` for android and ios both succeed. With a test client ID set, the Android bundle contains it.
+* `npx eslint .` reports 17 problems, none in files this branch touched (scripts/asc.mjs and two test files already had them).
 * `npx expo export --platform android`: production JS bundles to Hermes bytecode (entry-....hbc, 3.5MB), so the Android JS compiles.
 * android-build.yml parses as YAML; android-verify.sh passes `bash -n`. Neither has run yet; expect a first run fix or two.
 
 ## To produce the AAB
-1. Set the four repository secrets: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+1. Set the repository variable GOOGLE_WEB_CLIENT_ID and the four repository secrets: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
    (upload key; Google Play App Signing keeps the final key). Values are set by Phil outside chat.
 2. Run "Android Build (AAB)" with version_code 1.
 3. Paste the artifact's android-verify.txt under "AAB check output" below.

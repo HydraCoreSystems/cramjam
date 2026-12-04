@@ -15,11 +15,10 @@ export interface Entitlement { until: number | null; boosts: number; credited?: 
 export const NO_ENTITLEMENT: Entitlement = { until: null, boosts: 0 };
 export const isPro = (e: Entitlement, now = Date.now()) => typeof e.until === "number" && e.until > now;
 /**
- * Google Play billing is built and tested, but Android selling stays off until an Android student can
- * sign in. The only account is Sign in with Apple, so on Android nobody can start a Study Build and a
- * Pro plan or Boost pack would buy something unusable. Flip this when the server accepts an Android sign in.
+ * Google Play billing is on. Android has its own account, Google sign in, so an Android student can start a
+ * Study Build and a Pro plan or Boost pack buys something usable. It was held off only while no Android sign in existed.
  */
-export const ANDROID_SALES_ENABLED = false;
+export const ANDROID_SALES_ENABLED = true;
 export const canSell = (platform: string) => platform === "ios" || (platform === "android" && ANDROID_SALES_ENABLED);
 /**
  * Google Play reports no expiry date to the app. An active subscription grants Pro for this long, and

@@ -4,6 +4,8 @@ name: Android Build (AAB)
 # Console setup and submission are separate steps. Needs four repository secrets, set outside chat:
 #   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
 # This is the upload key. Google Play App Signing holds the final app signing key.
+# And one repository VARIABLE (not a secret, it is a public identifier): GOOGLE_WEB_CLIENT_ID,
+# the OAuth Web client ID that Google sign in uses. The run fails without it.
 on:
   workflow_dispatch:
     inputs:
@@ -19,6 +21,7 @@ permissions:
 env:
   PACKAGE: com.gatheringmoss.cramjam
   BUNDLETOOL_VERSION: "1.18.1"
+  EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
 
 jobs:
   build:
@@ -38,6 +41,14 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+
+      - name: Require the Google web client ID
+        run: |
+          set -euo pipefail
+          case "$EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID" in
+            *.apps.googleusercontent.com) echo "Google web client ID is set" ;;
+            *) echo "::error::Repository variable GOOGLE_WEB_CLIENT_ID is missing or not an OAuth client ID (NNN-xxx.apps.googleusercontent.com)"; exit 1 ;;
+          esac
 
       - name: Install dependencies from the lockfile
         run: npm ci
@@ -115,7 +126,7 @@ jobs:
           curl -sSL --fail -o "$RUNNER_TEMP/bundletool.jar" \
             "https://github.com/google/bundletool/releases/download/${BUNDLETOOL_VERSION}/bundletool-all-${BUNDLETOOL_VERSION}.jar"
           VERSION_NAME="$(node -p 'require("./app.json").expo.version')"
-          bash scripts/android-verify.sh "$AAB_PATH" "$PACKAGE" "${{ inputs.version_code }}" "$VERSION_NAME" "$RUNNER_TEMP/bundletool.jar" \
+          bash scripts/android-verify.sh "$AAB_PATH" "$PACKAGE" "${{ inputs.version_code }}" "$VERSION_NAME" "$RUNNER_TEMP/bundletool.jar" "$EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID" \
             2>&1 | tee "$RUNNER_TEMP/android-verify.txt"
 
       - name: Keep the AAB and the check output
