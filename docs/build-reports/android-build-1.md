@@ -130,3 +130,11 @@ Limits: the "render check" runs on the help card model that the screen maps over
 Copy note: the final wording of the free allowance card names no numbers, so there is nothing to mismatch; the test guards any later edit. The "grayed out" card describes
 the system file picker; the picker accepts text, images, PDF, Word and a wide "application" family, so only other kinds are grayed.
 iOS build 8: the branch claude/clever-einstein-mt86b5 is unchanged at a262a15, and app.json iOS keys are untouched. This work is on claude/android-build-1 only; the iOS build that picks it up is Phil's call.
+
+## Google OAuth facts received (Dec 4) and build run status
+* OAuth lives in the existing Skrybix Google Cloud project for now (consent screen published, CramJam, scopes openid, email, profile). A dedicated project later changes only the IDs.
+* The Web client ID is read from the GOOGLE_WEB_CLIENT_ID repository variable at build time (workflow env EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID) and from the server's GOOGLE_WEB_CLIENT_ID environment variable on the server side. It is not written into any source file, so it cannot drift. No code change was needed.
+* The Android OAuth client (package plus upload key SHA-1) needs no ID in the app. Google matches it by package and signing key. A second Android client for the Play app signing key is still needed before Play builds can sign in.
+* The Web client secret is not used by this design. The app and the token check need only the client ID.
+* From this session: the repository variable could not be set and the workflow could not be run (the session's GitHub access blocks Actions paths, and a dispatch returned 404; the workflow file exists only on this branch, and GitHub only lists dispatchable workflows from the default branch).
+* AAB check output: not run yet.
