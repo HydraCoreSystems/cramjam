@@ -7,6 +7,10 @@ import { SrsCard, dailyQueue, isDue, isShaky, streakFrom } from "./srs";
 import { Answer, Question, dueRetests, latestAnswers, openMistakes, readiness, weakTopics } from "./study";
 import type { AppState } from "./store";
 
+/** The first run walkthrough opens by itself only on a brand new device: not seen yet, and no courses and no builds. */
+export const showTour = (s: AppState): boolean =>
+  s.ready && !s.settings.tourSeen && s.courses.length === 0 && Object.keys(s.builds).length === 0;
+
 export const buildsOf = (s: AppState, courseId: string | null | "all"): FullBuild[] =>
   Object.values(s.builds).filter(b => courseId === "all" || b.courseId === courseId).sort((a, b) => b.createdAt - a.createdAt);
 

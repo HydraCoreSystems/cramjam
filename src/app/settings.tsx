@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import { Alert, Linking, Platform, Switch, Text, View } from "react-native";
 import Constants from "expo-constants";
 import { SignIn } from "../components/SignIn";
+import { accountProvider } from "../services/account";
 import { Body, Btn, Chip, H1, Kicker, Label, Note, Row, Screen } from "../components/ui";
 import { PRIVACY_URL, SUPPORT_URL, TERMS_URL } from "../core/links";
 import { allowanceView } from "../core/selectors";
@@ -42,7 +43,7 @@ export default function Settings() {
         {iapAvailable() ? <Btn small kind="ghost" label="RESTORE PURCHASES" onPress={doRestore} /> : null}
       </Row>
 
-      <Label>SIGN IN WITH APPLE</Label>
+      <Label>{"SIGN IN WITH " + accountProvider().toUpperCase()}</Label>
       {state.user ? (
         <Row><Body color={C.white}>Signed in.</Body><Btn small kind="ghost" label="SIGN OUT" onPress={() => void store.signOut()} /></Row>
       ) : <SignIn onDone={() => undefined} />}
@@ -61,6 +62,12 @@ export default function Settings() {
         <Btn small kind="ghost" label="PRIVACY POLICY" onPress={() => void Linking.openURL(PRIVACY_URL)} />
         <Btn small kind="ghost" label="TERMS" onPress={() => void Linking.openURL(TERMS_URL)} />
         <Btn small kind="ghost" label="SUPPORT" onPress={() => void Linking.openURL(SUPPORT_URL)} />
+      </Row>
+
+      <Label>HOW CRAMJAM WORKS</Label>
+      <Row wrap>
+        <Btn small kind="ghost" label="REPLAY THE TOUR" onPress={() => router.push("/welcome")} />
+        <Btn small kind="ghost" label="ANSWERS TO COMMON QUESTIONS" onPress={() => router.push("/help")} />
       </Row>
 
       {state.user ? (

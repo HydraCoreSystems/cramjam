@@ -109,3 +109,24 @@ blocked from the sandbox), so the two server items are drop in reference code pl
 * Tests: 119 pass in total (106 before). 3 new state layer tests for deletion, 10 new server reference tests (tokens signed with generated
   keys, wrong audience, expiry, bad signature, key rotation, delete 204/401/500/405). Typecheck clean.
 Not verified: nothing here has run against the real server or real Google tokens.
+
+## Build 9 instructions scope (walkthrough and help), added on this branch
+Platform correct: Android names Google and Google Play, iOS keeps Apple and the App Store. The five tour screens are provider neutral, as written.
+Files changed or added:
+* src/core/tourCopy.ts (new): all walkthrough and help copy in one place. Provider named only in the "WHY SIGN IN SHOWS UP" card.
+* src/app/welcome.tsx (new): five screens, NEXT, START on the last, SKIP on screens 2 to 5. Finishing or skipping sets the flag and returns to Home.
+* src/app/help.tsx (new): seven cards from Card and Note, REPLAY THE TOUR in card 1 (routes to /welcome), SUPPORT_URL button in card 7.
+* src/core/selectors.ts: showTour(state), true only when the saved state has loaded, the flag is unseen, and there are no courses and no builds.
+* src/core/store.ts: Settings.tourSeen, default false. Old saved state loads the default through the existing settings merge; no migration.
+* src/app/index.tsx: auto opens /welcome from the empty Home state when showTour is true; HOW IT WORKS ghost button on the empty Home card.
+* src/app/settings.tsx: new HOW CRAMJAM WORKS section (REPLAY THE TOUR, ANSWERS TO COMMON QUESTIONS); the sign in heading now says Google or Apple per platform (it said Apple on Android).
+* src/app/course.tsx: the CLEAR button is now labeled REMOVE THIS FILE, PASTE INSTEAD, because the help copy tells students to tap that.
+* src/services/intake.ts: two file error hints no longer suggest exporting to PDF (PDFs cannot be read); they now say save a copy as .docx or text.
+* src/core/tour.test.ts (new): 12 tests.
+Tests: typecheck clean, 131 of 131 pass (119 before, 12 new): the selector truth table (new device true; seen false; any course false; any build false; not loaded false), a settings
+round trip and a pre build 9 saved state loading the flag default, seven help cards in order on both platforms, free allowance numbers held to counter.ts (3 builds, 1 course, 1 mock),
+Google only on Android and Apple only on iOS, no em dashes. Android and iOS bundles both export. ESLint: 0 errors.
+Limits: the "render check" runs on the help card model that the screen maps over, not on a rendered screen, because the project has no React Native renderer in its test setup.
+Copy note: the final wording of the free allowance card names no numbers, so there is nothing to mismatch; the test guards any later edit. The "grayed out" card describes
+the system file picker; the picker accepts text, images, PDF, Word and a wide "application" family, so only other kinds are grayed.
+iOS build 8: the branch claude/clever-einstein-mt86b5 is unchanged at a262a15, and app.json iOS keys are untouched. This work is on claude/android-build-1 only; the iOS build that picks it up is Phil's call.

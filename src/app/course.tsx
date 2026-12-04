@@ -101,8 +101,8 @@ export default function Course() {
       <Card title="OR PASTE THE TEXT">
         <Field multiline value={text} editable={!locked} onChangeText={t => { if (!locked) setText(t); }} placeholder="Paste the syllabus text here" style={[{ minHeight: 150 }, locked && { opacity: 0.8 }]} />
         {source ? <Label>{`LOADED: ${source.toUpperCase()} (VIEW ONLY)`}</Label> : null}
-        {locked ? <Body>This is your professor's document, so it can't be edited here. Choose another file to replace it, or clear it to paste your own text.</Body> : null}
-        {locked ? <Btn kind="ghost" small label="CLEAR" onPress={() => { setText(""); setSource(""); }} /> : null}
+        {locked ? <Body>This is your professor's document, so it can't be edited here. Choose another file to replace it, or remove it to paste your own text.</Body> : null}
+        {locked ? <Btn kind="ghost" small label="REMOVE THIS FILE, PASTE INSTEAD" onPress={() => { setText(""); setSource(""); }} /> : null}
         <Btn label="READ MY SYLLABUS" onPress={read} disabled={!ready} />
         {!ready && text.length > 0 ? <Body>That looks short. Paste the whole syllabus for the best result.</Body> : null}
       </Card>

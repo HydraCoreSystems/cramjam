@@ -65,11 +65,11 @@ export async function fromFile(): Promise<IntakeResult> {
       if (!text) return { ok: false, message: `${name} has no text in it.` };
       return { ok: true, text, label: name };
     } catch {
-      return { ok: false, message: `${name} could not be read as a Word document. Export it as a PDF or text file, or paste the text here.` };
+      return { ok: false, message: `${name} could not be read as a Word document. Save a copy as a .docx or text file, take a photo of the pages, or paste the text here.` };
     }
   }
   if (mime === DOC_MIME || /\.(doc|pptx?|key|pages|rtf)$/.test(lower)) {
-    return { ok: false, message: `${name} needs a reader CramJam doesn't have yet. Export it as a PDF or text file, take a photo of the pages, or paste the text here.` };
+    return { ok: false, message: `${name} needs a reader CramJam doesn't have yet. Save a copy as a .docx or text file, take a photo of the pages, or paste the text here.` };
   }
   try {
     const raw = await new File(a.uri).text();

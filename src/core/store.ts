@@ -46,7 +46,7 @@ export interface Deps {
 }
 
 export interface Course { id: string; name: string; createdAt: number; items: SkeletonItem[] }
-export interface Settings { warmupEnabled: boolean; warmupHour: number; dailyMinutes: number }
+export interface Settings { warmupEnabled: boolean; warmupHour: number; dailyMinutes: number; tourSeen: boolean }
 export interface FocusSession { at: number; minutes: number; goal: string }
 export interface MockSession { id: string; courseId: string | null; questionIds: string[]; startedAt: number; limitSec: number; difficulty: MockDifficulty; results: Record<string, MockResult> }
 
@@ -69,7 +69,7 @@ export interface AppState {
   saveFailed: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { warmupEnabled: true, warmupHour: 18, dailyMinutes: 60 };
+export const DEFAULT_SETTINGS: Settings = { warmupEnabled: true, warmupHour: 18, dailyMinutes: 60, tourSeen: false };
 
 export const initialState = (now: number): AppState => ({
   ready: false,
