@@ -14,7 +14,11 @@
       "buildNumber": "8"
     },
     "android": {
-      "package": "com.gatheringmoss.cramjam"
+      "package": "com.gatheringmoss.cramjam",
+      "versionCode": 1,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "plugins": [
       "expo-router",

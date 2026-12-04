@@ -1,11 +1,11 @@
 import { router } from "expo-router";
-import { Alert, Linking, Switch, Text, View } from "react-native";
+import { Alert, Linking, Platform, Switch, Text, View } from "react-native";
 import Constants from "expo-constants";
 import { SignIn } from "../components/SignIn";
 import { Body, Btn, Chip, H1, Kicker, Label, Note, Row, Screen } from "../components/ui";
 import { PRIVACY_URL, SUPPORT_URL, TERMS_URL } from "../core/links";
 import { allowanceView } from "../core/selectors";
-import { iapAvailable, restore } from "../services/iap";
+import { iapAvailable, restore, storeName } from "../services/iap";
 import { useApp } from "../state/AppProvider";
 import { C } from "../theme";
 import brand from "../core/brand.json";
@@ -19,8 +19,8 @@ export default function Settings() {
       { text: "Delete everything", style: "destructive", onPress: async () => { await store.deleteEverything(); router.replace("/"); } },
     ]);
   const doRestore = async () => {
-    try { await store.recordActiveSubscriptions(await restore()); Alert.alert("Restore finished", "Your purchases were checked with the App Store."); }
-    catch { Alert.alert("Could not restore", "The App Store can't be reached right now. Try again in a moment."); }
+    try { await store.recordActiveSubscriptions(await restore()); Alert.alert("Restore finished", "Your purchases were checked with " + storeName() + "."); }
+    catch { Alert.alert("Could not restore", "Can't reach " + storeName() + " right now. Try again in a moment."); }
   };
   return (
     <Screen>
@@ -48,7 +48,7 @@ export default function Settings() {
       <Body>Exam, quiz and due date reminders are set from your syllabus. All reminders are local notifications on this device. There is no push server.</Body>
 
       <Label>PRIVACY</Label>
-      <Note tone="info">Your material is sent to CramJam's AI service only to make your study material, find your syllabus dates, or answer a tutor or Teach Back request. It is processed for that request and not kept on our server afterward. Purchases run through Apple. There are no advertising trackers and your data is never sold. Everything you build is stored on this device.</Note>
+      <Note tone="info">Your material is sent to CramJam's AI service only to make your study material, find your syllabus dates, or answer a tutor or Teach Back request. It is processed for that request and not kept on our server afterward. Purchases run through {Platform.OS === "android" ? "Google Play" : "Apple"}. There are no advertising trackers and your data is never sold. Everything you build is stored on this device.</Note>
       <Row wrap>
         <Btn small kind="ghost" label="PRIVACY POLICY" onPress={() => void Linking.openURL(PRIVACY_URL)} />
         <Btn small kind="ghost" label="TERMS" onPress={() => void Linking.openURL(TERMS_URL)} />

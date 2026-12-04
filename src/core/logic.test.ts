@@ -3,7 +3,7 @@ import { ApiError, createApi, describeApiError } from "./api";
 import { BuildResponseError, normalizeBuild, passageFor, summarySections } from "./build";
 import { DAY, HOUR, daysUntil, parseItemDate } from "./dates";
 import { DeckError, exportDeck, readDeck } from "./deck";
-import { BOOST_TEN, NO_ENTITLEMENT, PLAN_ANNUAL, PLAN_MONTHLY, applyActiveSubscriptions, applyPurchase, isPro, monthlyBuildsLeft } from "./entitlement";
+import { ANDROID_ACTIVE_WINDOW_MS, ANDROID_SALES_ENABLED, BOOST_TEN, NO_ENTITLEMENT, PLAN_ANNUAL, PLAN_MONTHLY, applyActiveSubscriptions, canSell, applyPurchase, isPro, monthlyBuildsLeft } from "./entitlement";
 import { guessCourseForText, matchTopic } from "./intakeMatch";
 import { jwtExpiry, tokenStale } from "./jwt";
 import { capText } from "./limits";
@@ -462,5 +462,37 @@ describe("build 8: syllabus lock, course name fill, topic class dates", () => {
     expect(_dp(draft).some(p => p.message.includes("Fix the date"))).toBe(true);
     expect(topicDate("2026-09-09")).toMatch(/Sep 9/);
     expect(topicDate(null)).toBe("");
+  });
+});
+
+describe("Google Play purchases", () => {
+  const T = 1_800_000_000_000;
+  const play = { platform: "android", purchaseState: "purchased", purchaseToken: "tok" };
+  it("grants Pro for the renewal window on an active Play subscription", () => {
+    const out = applyPurchase(NO_ENTITLEMENT, { ...play, productId: PLAN_MONTHLY }, T);
+    expect(out.entitlement.until).toBe(T + ANDROID_ACTIVE_WINDOW_MS);
+    expect(isPro(out.entitlement, T + 1)).toBe(true);
+  });
+  it("grants nothing for a pending or suspended Play subscription, or one with no token", () => {
+    expect(applyPurchase(NO_ENTITLEMENT, { ...play, purchaseState: "pending", productId: PLAN_ANNUAL }, T).changed).toBe(false);
+    expect(applyPurchase(NO_ENTITLEMENT, { ...play, isSuspendedAndroid: true, productId: PLAN_ANNUAL }, T).changed).toBe(false);
+    expect(applyPurchase(NO_ENTITLEMENT, { ...play, purchaseToken: null, productId: PLAN_ANNUAL }, T).changed).toBe(false);
+  });
+  it("credits a Play boost once, keyed by the purchase token, and not while pending", () => {
+    const a = applyPurchase(NO_ENTITLEMENT, { ...play, productId: BOOST_TEN }, T);
+    expect(a.entitlement.boosts).toBe(10);
+    expect(applyPurchase(a.entitlement, { ...play, productId: BOOST_TEN }, T).changed).toBe(false);
+    expect(applyPurchase(NO_ENTITLEMENT, { ...play, purchaseState: "pending", productId: BOOST_TEN }, T).kind).toBe("ignored");
+  });
+  it("renews or ends Pro from the store's active list on Android", () => {
+    const on = applyActiveSubscriptions(NO_ENTITLEMENT, [{ productId: PLAN_ANNUAL, isActive: true, purchaseTokenAndroid: "tok" }], T);
+    expect(on.until).toBe(T + ANDROID_ACTIVE_WINDOW_MS);
+    expect(applyActiveSubscriptions(on, [], T + 1000).until).toBeNull();
+    expect(applyActiveSubscriptions(NO_ENTITLEMENT, [{ productId: PLAN_ANNUAL, isActive: true }], T).until).toBeNull();
+  });
+  it("keeps Android selling off until an Android sign in exists", () => {
+    expect(ANDROID_SALES_ENABLED).toBe(false);
+    expect(canSell("android")).toBe(false);
+    expect(canSell("ios")).toBe(true);
   });
 });

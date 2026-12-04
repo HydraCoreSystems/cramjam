@@ -9,8 +9,13 @@ let loaded: Iap | null = null;
 const iap = (): Iap => (loaded ??= require("expo-iap") as Iap);
 
 export const iapAvailable = () => canSell(Platform.OS);
+export const storeName = () => (Platform.OS === "android" ? "Google Play" : "the App Store");
+export const accountName = () => (Platform.OS === "android" ? "Google account" : "Apple account");
 
 export interface StoreProduct { sku: string; title: string; price: string; trial: boolean }
+
+/** Google Play needs the offer token of the subscription's base plan to start a purchase. Filled by loadCatalog. */
+const offerTokens = new Map<string, string>();
 
 let connected = false;
 async function connect() {
@@ -25,15 +30,32 @@ export async function loadCatalog(): Promise<StoreProduct[]> {
     iap().fetchProducts({ skus: [...SUBSCRIPTION_SKUS], type: "subs" }),
     iap().fetchProducts({ skus: [BOOST_TEN], type: "in-app" }),
   ]);
-  const all = [...(subs ?? []), ...(boost ?? [])] as { id: string; title: string; displayPrice: string; introductoryPricePaymentModeIOS?: string }[];
+  type Offer = { offerTokenAndroid?: string | null; offerTagsAndroid?: string[] | null; type?: string };
+  const all = [...(subs ?? []), ...(boost ?? [])] as { id: string; title: string; displayPrice: string; introductoryPricePaymentModeIOS?: string; subscriptionOffers?: Offer[] | null }[];
+  for (const p of all) {
+    // The base plan offer is the one that is not an introductory or promotional discount.
+    const base = (p.subscriptionOffers ?? []).find(o => o.offerTokenAndroid && o.type !== "introductory" && o.type !== "promotional" && !(o.offerTagsAndroid ?? []).length)
+      ?? (p.subscriptionOffers ?? []).find(o => o.offerTokenAndroid);
+    if (base?.offerTokenAndroid) offerTokens.set(p.id, base.offerTokenAndroid);
+  }
   if (!all.length) throw new Error("No products returned");
   return all.map(p => ({ sku: p.id, title: p.title, price: p.displayPrice, trial: p.id === PLAN_ANNUAL && p.introductoryPricePaymentModeIOS === "free-trial" }));
 }
 
 export async function buy(sku: string): Promise<void> {
   await connect();
-  if (sku === BOOST_TEN) await iap().requestPurchase({ request: { apple: { sku } }, type: "in-app" });
-  else if (sku === PLAN_ANNUAL || sku === PLAN_MONTHLY) await iap().requestPurchase({ request: { apple: { sku } }, type: "subs" });
+  const android = Platform.OS === "android";
+  if (sku === BOOST_TEN) {
+    await iap().requestPurchase({ request: android ? { google: { skus: [sku] } } : { apple: { sku } }, type: "in-app" });
+  } else if (sku === PLAN_ANNUAL || sku === PLAN_MONTHLY) {
+    if (android) {
+      const offerToken = offerTokens.get(sku);
+      if (!offerToken) throw new Error("This plan is not available from Google Play right now.");
+      await iap().requestPurchase({ request: { google: { skus: [sku], subscriptionOffers: [{ sku, offerToken }] } }, type: "subs" });
+    } else {
+      await iap().requestPurchase({ request: { apple: { sku } }, type: "subs" });
+    }
+  }
 }
 
 /** Active subscriptions straight from the store. Throws when the store cannot be reached. */
