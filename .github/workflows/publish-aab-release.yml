@@ -1,0 +1,20 @@
+name: Publish AAB Release
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download AAB artifact from run 3
+        uses: actions/download-artifact@v4
+        with:
+          name: cramjam-android-1
+          run-id: 47347817815
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Create release with the AAB
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create aab-v1 cramjam-1.aab --title "CramJam Android AAB 1.0.0" --notes "Verified AAB from run 3. AAB CHECK PASS." --repo ${{ github.repository }}
