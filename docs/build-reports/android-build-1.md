@@ -228,5 +228,49 @@ AAB CHECK: FAIL
 ```
 
 Upload certificate (use the SHA1 for the Google OAuth Android client and for Play Console's upload key check): SHA1 18:4C:8E:61:F7:46:AF:C2:9A:6D:79:99:85:F9:42:CD:8A:5B:C3:CF.
-SYSTEM_ALERT_WINDOW is gone from the manifest now. A third run, after the fix merges, should print AAB CHECK: PASS; its output replaces this section.
+SYSTEM_ALERT_WINDOW is gone from the manifest now. Run 3, below, is the passing run.
+
+### Run 3 (Dec 4, 2026, main at 1af90a2, version_code 1): PASS
+Run: https://github.com/HydraCoreSystems/cramjam/actions/runs/47347817815, conclusion success, all steps passed.
+Artifact: cramjam-android-1 on the run page (cramjam-1.aab plus android-verify.txt, 68,720,829 bytes zipped, expires 2027-01-03).
+The AAB is signed with the upload key (CN=CramJam Android Upload). Its SHA1 matches the one registered on the "CramJam Android Upload Key" OAuth client (desk check, Dec 4).
+Run warnings: GitHub deprecation notices for setup-java v4 and for the Node 20 runtime of the actions used (checkout, setup-java, setup-node, upload-artifact v4). Nothing failed.
+
+```
+AAB: cramjam-1.aab  size: 69430105 bytes  sha256: dc6804faa4d1bb9468dc54c0780c0bbfefa192264aac0fb655e1ae81eafb3d3b
+package:     com.gatheringmoss.cramjam
+versionCode: 1
+versionName: 1.0.0
+debuggable:  no
+--- permissions
+android.permission.ACCESS_NETWORK_STATE
+android.permission.BIND_JOB_SERVICE
+android.permission.CAMERA
+android.permission.DUMP
+android.permission.INTERNET
+android.permission.POST_NOTIFICATIONS
+android.permission.READ_APP_BADGE
+android.permission.READ_EXTERNAL_STORAGE
+android.permission.RECEIVE_BOOT_COMPLETED
+android.permission.USE_BIOMETRIC
+android.permission.USE_FINGERPRINT
+android.permission.VIBRATE
+android.permission.WAKE_LOCK
+android.permission.WRITE_EXTERNAL_STORAGE
+--- production JS
+bundle:      base/assets/index.android.bundle (2864408 bytes), first bytes c61fbc03
+dev mock:    absent
+google sign in: web client ID is in the bundle
+server base: present
+--- signing
+jar verified.
+signature:   verified
+Owner: CN=CramJam Android Upload, O=HydraCoreSystems
+Valid from: Fri Dec 04 12:26:53 UTC 2026 until: Tue Apr 21 12:26:53 UTC 2054
+	 SHA1: 18:4C:8E:61:F7:46:AF:C2:9A:6D:79:99:85:F9:42:CD:8A:5B:C3:CF
+	 SHA256: 6B:3D:3B:7E:DC:AF:3F:75:E6:D8:29:8E:5C:22:90:B9:9C:87:61:11:1E:25:81:8C:65:EE:72:49:18:1E:F5:0F
+AAB CHECK: PASS
+```
+
+Still needed before Play Console: the Play app signing key's OAuth client (after Play App Signing is on), the three products, server Google token support, the account deletion endpoint and its public web page.
 
