@@ -182,3 +182,51 @@ iOS build 8: the branch claude/clever-einstein-mt86b5 is unchanged at a262a15, a
 * The Web client secret is not used by this design. The app and the token check need only the client ID.
 * From this session: the repository variable could not be set and the workflow could not be run (the session's GitHub access blocks Actions paths, and a dispatch returned 404; the workflow file exists only on this branch, and GitHub only lists dispatchable workflows from the default branch).
 * AAB check output: see run 1 below.
+
+### Run 2 (Dec 4, 2026, main at 5ff02ee, version_code 1): build passed, verify step failed again on the same kind of script bug
+Run: https://github.com/HydraCoreSystems/cramjam/actions/runs/47343922052. Steps 1 to 12 passed again. Step 13 "Verify the AAB" exited 1. Cause: `printf ... | grep -q "jar verified"` under `set -o pipefail`.
+grep -q stops reading as soon as it matches, printf then hits a broken pipe, and the pipeline reports failure, so a signature that did verify was reported as "FAIL: signature did not verify".
+The earlier local test used output too small to trigger it. Every remaining pipe into grep -q is replaced with a here-string, and the local test now feeds 20000 line signer output, a bad permission and a debug key.
+Everything else the verifier printed this time was good, including the upload certificate. The text below is what the step printed (the first line of the failure is a script artifact, see above).
+
+```
+AAB: cramjam-1.aab  size: 69430096 bytes  sha256: 2aec57e70797019b9247e0691a1080e810287fce3f9d250868dfb0f938a42545
+package:     com.gatheringmoss.cramjam
+versionCode: 1
+versionName: 1.0.0
+debuggable:  no
+--- permissions
+android.permission.ACCESS_NETWORK_STATE
+android.permission.BIND_JOB_SERVICE
+android.permission.CAMERA
+android.permission.DUMP
+android.permission.INTERNET
+android.permission.POST_NOTIFICATIONS
+android.permission.READ_APP_BADGE
+android.permission.READ_EXTERNAL_STORAGE
+android.permission.RECEIVE_BOOT_COMPLETED
+android.permission.USE_BIOMETRIC
+android.permission.USE_FINGERPRINT
+android.permission.VIBRATE
+android.permission.WAKE_LOCK
+android.permission.WRITE_EXTERNAL_STORAGE
+--- production JS
+bundle:      base/assets/index.android.bundle (2864408 bytes), first bytes c61fbc03
+dev mock:    absent
+google sign in: web client ID is in the bundle
+server base: present
+--- signing
+jar verified.
+scripts/android-verify.sh: line 50: printf: Broken pipe
+scripts/android-verify.sh: line 50: printf: write error: Broken pipe
+FAIL: signature did not verify
+Owner: CN=CramJam Android Upload, O=HydraCoreSystems
+Valid from: Fri Dec 04 12:26:53 UTC 2026 until: Tue Apr 21 12:26:53 UTC 2054
+	 SHA1: 18:4C:8E:61:F7:46:AF:C2:9A:6D:79:99:85:F9:42:CD:8A:5B:C3:CF
+	 SHA256: 6B:3D:3B:7E:DC:AF:3F:75:E6:D8:29:8E:5C:22:90:B9:9C:87:61:11:1E:25:81:8C:65:EE:72:49:18:1E:F5:0F
+AAB CHECK: FAIL
+```
+
+Upload certificate (use the SHA1 for the Google OAuth Android client and for Play Console's upload key check): SHA1 18:4C:8E:61:F7:46:AF:C2:9A:6D:79:99:85:F9:42:CD:8A:5B:C3:CF.
+SYSTEM_ALERT_WINDOW is gone from the manifest now. A third run, after the fix merges, should print AAB CHECK: PASS; its output replaces this section.
+

@@ -23,14 +23,14 @@ echo "--- permissions"
 MANIFEST="$(bt dump manifest --bundle "$AAB")"
 printf '%s\n' "$MANIFEST" | grep -o 'android\.permission\.[A-Za-z_.]*' | sort -u
 for BAD in RECORD_AUDIO SYSTEM_ALERT_WINDOW; do
-  if printf '%s\n' "$MANIFEST" | grep -q "android.permission.$BAD"; then echo "FAIL: $BAD is present"; FAIL=1; fi
+  if grep -q "android.permission.$BAD" <<< "$MANIFEST"; then echo "FAIL: $BAD is present"; FAIL=1; fi
 done
 
 echo "--- production JS"
 JS="$(unzip -Z1 "$AAB" | grep -E '^base/assets/(index\.android\.bundle|.*\.hbc)$' | head -n 1 || true)"
 if [ -z "$JS" ]; then echo "FAIL: no JS bundle in base/assets"; FAIL=1; else
-  # Extract once and grep the file. Piping into grep -q or head closes the pipe early, and with pipefail that
-  # shows up as a false failure (this is what failed run 1 of the workflow).
+  # Never pipe into grep -q or head: they close the pipe early, and with pipefail that shows up as a false
+  # failure (this failed runs 1 and 2 of the workflow). Use files or here-strings instead.
   TMP="$(mktemp -d)"
   unzip -p "$AAB" "$JS" > "$TMP/js.bin"
   SIZE="$(wc -c < "$TMP/js.bin")"
@@ -47,9 +47,9 @@ fi
 echo "--- signing"
 VOUT="$(jarsigner -verify "$AAB" 2>&1 || true)"
 printf '%s\n' "$VOUT" | sed -n '1,3p'
-if printf '%s\n' "$VOUT" | grep -q "jar verified"; then echo "signature:   verified"; else echo "FAIL: signature did not verify"; FAIL=1; fi
+if grep -q "jar verified" <<< "$VOUT"; then echo "signature:   verified"; else echo "FAIL: signature did not verify"; FAIL=1; fi
 CERT="$(keytool -printcert -jarfile "$AAB" 2>/dev/null || true)"
 printf '%s\n' "$CERT" | grep -E "Owner:|SHA1:|SHA256:|Valid from:" | sed -n '1,4p' || true
-if printf '%s\n' "$CERT" | grep -q "Android Debug"; then echo "FAIL: signed with the debug key"; FAIL=1; fi
+if grep -q "Android Debug" <<< "$CERT"; then echo "FAIL: signed with the debug key"; FAIL=1; fi
 
 [ "$FAIL" = 0 ] && echo "AAB CHECK: PASS" || { echo "AAB CHECK: FAIL"; exit 1; }
