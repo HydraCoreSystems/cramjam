@@ -94,7 +94,51 @@ Selling is on in this build, so create these before testing purchases on the int
 3. Paste the artifact's android-verify.txt under "AAB check output" below.
 
 ## AAB check output
-Not run yet.
+
+### Run 1 (Dec 4, 2026, main at 4d1a154, version_code 1): build passed, verify step failed on a script bug
+Run: https://github.com/HydraCoreSystems/cramjam/actions/runs/47340524329. Steps 1 to 12 passed (including the Google client ID check, clean prebuild, signed bundleRelease).
+Step 13 "Verify the AAB" exited 1. Cause: scripts/android-verify.sh line 41, `echo "$VOUT" | head -n 3` under `set -o pipefail` raised a broken pipe, so the script died right after
+"jar verified." and before the certificate check and the PASS line. Not a problem with the app. Fixed in the follow up PR (extract the JS once and grep the file, no early closing pipes).
+The artifact cramjam-android-1 (cramjam-1.aab plus android-verify.txt, kept 30 days) was uploaded; the AAB is signed and verified by jarsigner. The text below is what the step printed.
+
+```
+AAB: cramjam-1.aab  size: 69430092 bytes  sha256: daf6d52c83d80957b6ace342932b44d7afac5e0a932ebc4718a76660b5a94f68
+package:     com.gatheringmoss.cramjam
+versionCode: 1
+versionName: 1.0.0
+debuggable:  no
+--- permissions
+android.permission.ACCESS_NETWORK_STATE
+android.permission.BIND_JOB_SERVICE
+android.permission.CAMERA
+android.permission.DUMP
+android.permission.INTERNET
+android.permission.POST_NOTIFICATIONS
+android.permission.READ_APP_BADGE
+android.permission.READ_EXTERNAL_STORAGE
+android.permission.RECEIVE_BOOT_COMPLETED
+android.permission.SYSTEM_ALERT_WINDOW
+android.permission.USE_BIOMETRIC
+android.permission.USE_FINGERPRINT
+android.permission.VIBRATE
+android.permission.WAKE_LOCK
+android.permission.WRITE_EXTERNAL_STORAGE
+android:permission
+--- production JS
+bundle:      base/assets/index.android.bundle (2864408 bytes), first bytes c61fbc03
+dev mock:    absent
+google sign in: web client ID is in the bundle
+server base: present
+--- signing
+jar verified.
+scripts/android-verify.sh: line 41: echo: write error: Broken pipe
+##[error]Process completed with exit code 1.
+```
+
+Run warnings: Node 20 was used and many packages require Node 22.13 or newer (npm EBADENGINE, the build still passed); GitHub flags setup-java v4 and the Node 20 action runtime as deprecated.
+Permission flags for Phil: SYSTEM_ALERT_WINDOW (draw over other apps) was in the manifest; the follow up PR blocks it and the verifier now fails if it returns. READ_EXTERNAL_STORAGE and
+WRITE_EXTERNAL_STORAGE come from Expo's file libraries and are ignored on newer Android; left as is because blocking them could not be tested without a device.
+The follow up PR also moves the workflow to Node 22. A rerun is needed after it merges; its output replaces this section's "run 1" note with a PASS and the upload certificate fingerprints.
 
 ## Server pieces (added after Phil's account linking ruling)
 Accounts stay separate across platforms. No linking, no email request on iOS.
@@ -137,4 +181,4 @@ iOS build 8: the branch claude/clever-einstein-mt86b5 is unchanged at a262a15, a
 * The Android OAuth client (package plus upload key SHA-1) needs no ID in the app. Google matches it by package and signing key. A second Android client for the Play app signing key is still needed before Play builds can sign in.
 * The Web client secret is not used by this design. The app and the token check need only the client ID.
 * From this session: the repository variable could not be set and the workflow could not be run (the session's GitHub access blocks Actions paths, and a dispatch returned 404; the workflow file exists only on this branch, and GitHub only lists dispatchable workflows from the default branch).
-* AAB check output: not run yet.
+* AAB check output: see run 1 below.
