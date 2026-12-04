@@ -18,6 +18,14 @@ export default function Settings() {
       { text: "Cancel", style: "cancel" },
       { text: "Delete everything", style: "destructive", onPress: async () => { await store.deleteEverything(); router.replace("/"); } },
     ]);
+  const confirmDeleteAccount = () =>
+    Alert.alert("Delete your account?", "This deletes your CramJam account on our server and everything on this device: classes, study sets, cards, answers, mistakes and plans. It can't be undone. Purchases are held by " + storeName() + ", not by CramJam, so manage or cancel a subscription there.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete my account", style: "destructive", onPress: async () => {
+        const r = await store.deleteAccount();
+        if (r.ok) router.replace("/"); else Alert.alert("Account not deleted", r.message);
+      } },
+    ]);
   const doRestore = async () => {
     try { await store.recordActiveSubscriptions(await restore()); Alert.alert("Restore finished", "Your purchases were checked with " + storeName() + "."); }
     catch { Alert.alert("Could not restore", "Can't reach " + storeName() + " right now. Try again in a moment."); }
@@ -55,6 +63,13 @@ export default function Settings() {
         <Btn small kind="ghost" label="SUPPORT" onPress={() => void Linking.openURL(SUPPORT_URL)} />
       </Row>
 
+      {state.user ? (
+        <>
+          <Label>DELETE ACCOUNT</Label>
+          <Body>Deletes your CramJam account on our server and wipes everything on this device.</Body>
+          <Btn kind="danger" label="DELETE MY ACCOUNT" onPress={confirmDeleteAccount} />
+        </>
+      ) : null}
       <Label>DELETE EVERYTHING</Label>
       <Body>Wipes your classes, study sets, cards, answers and sign in from this device.</Body>
       <Btn kind="danger" label="DELETE EVERYTHING ON THIS DEVICE" onPress={confirmDelete} />

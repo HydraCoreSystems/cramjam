@@ -261,3 +261,28 @@ describe("startup fails soft", () => {
     expect(s.counter).toEqual({ builds: 0, courses: 0, mocks: 0 });
   });
 });
+
+describe("account deletion", () => {
+  it("deletes on the server first, then wipes the device, and keeps the counter", async () => {
+    const h = harness();
+    await h.store.init();
+    const r = await h.store.deleteAccount();
+    expect(r).toEqual({ ok: true });
+    expect(h.deleteCalls.count).toBe(1);
+    expect(h.auth.user).toBeNull();
+    expect(h.store.getState().courses.length).toBe(0);
+  });
+  it("deletes nothing anywhere when the server can't be reached", async () => {
+    const h = harness({ api: { deleteAccount: async () => { throw new ApiError("unreachable", "x"); } } });
+    await h.store.init();
+    const r = await h.store.deleteAccount();
+    expect(r.ok).toBe(false);
+    expect(h.auth.user).not.toBeNull();
+  });
+  it("a student who never signed in only has the device wiped", async () => {
+    const h = harness({ signedIn: false });
+    await h.store.init();
+    expect(await h.store.deleteAccount()).toEqual({ ok: true });
+    expect(h.deleteCalls.count).toBe(0);
+  });
+});

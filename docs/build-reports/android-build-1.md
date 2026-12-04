@@ -95,3 +95,17 @@ Selling is on in this build, so create these before testing purchases on the int
 
 ## AAB check output
 Not run yet.
+
+## Server pieces (added after Phil's account linking ruling)
+Accounts stay separate across platforms. No linking, no email request on iOS.
+The server code was not reachable from this session (no server repo, no CramJam project in the Gathering Moss Vercel team, the host is
+blocked from the sandbox), so the two server items are drop in reference code plus the app side, not edits to the live server.
+* server-reference/identity.ts: verifies Apple and Google ID tokens (RS256 against each issuer's published keys, issuer, audience, expiry,
+  key rotation). Google: iss accounts.google.com, aud = the Web client ID. Account key apple:<sub> or google:<sub>.
+* server-reference/account.ts: DELETE /v1/account handler, 204 / 401 / 500, idempotent. The record store behind it is an interface because
+  the server's data model was not visible.
+* App side (live in this branch): api.deleteAccount, store.deleteAccount (server first, then device; nothing deleted if the server fails),
+  and a DELETE MY ACCOUNT button in Settings for signed in students.
+* Tests: 119 pass in total (106 before). 3 new state layer tests for deletion, 10 new server reference tests (tokens signed with generated
+  keys, wrong audience, expiry, bad signature, key rotation, delete 204/401/500/405). Typecheck clean.
+Not verified: nothing here has run against the real server or real Google tokens.

@@ -43,4 +43,14 @@ Android signs in with Google. The Google ID token goes in the same Authorization
 The server must accept both:
 * Apple: iss https://appleid.apple.com, audience the iOS bundle ID.
 * Google: iss https://accounts.google.com, audience the OAuth Web client ID (the repository variable GOOGLE_WEB_CLIENT_ID), keys from Google's published JWKS. Google ID tokens last about an hour; the client renews them silently.
-Open decision for the server: the two providers give different subject IDs. The Apple client asks for no email scope, so there is nothing to link the two on. A person who uses both platforms is two accounts until the server links them (for example by a verified email, which would also need the iOS app to request it).
+Decision (Phil): accounts stay separate across platforms. The account key is `apple:<sub>` or `google:<sub>`. No linking, and the iOS app does not request email.
+Reference code that verifies both tokens: `server-reference/identity.ts` (no dependencies, tested).
+
+## DELETE /v1/account
+Required by Google Play (and good practice on iOS). Bearer token as on every other call. Deletes the account and everything the server holds for it.
+* 204: deleted, or already gone (idempotent). The app also treats 404 as done.
+* 401/403: bad or expired token. The app tells the student to sign in again and deletes nothing.
+* 5xx or unreachable: the app deletes nothing locally and says so.
+On 204 the app wipes the device. It keeps the local build counter and purchases, so deleting cannot reset the free allowance or lose what was paid for.
+Reference handler: `server-reference/account.ts`. It needs an `AccountStore.deleteAccount(accountKey)` wired to the server's real records.
+A public web page for account deletion is also needed for the Play listing (see the build report).
