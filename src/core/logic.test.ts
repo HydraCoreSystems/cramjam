@@ -3,7 +3,7 @@ import { ApiError, createApi, describeApiError } from "./api";
 import { BuildResponseError, normalizeBuild, passageFor, summarySections } from "./build";
 import { DAY, HOUR, daysUntil, parseItemDate } from "./dates";
 import { DeckError, exportDeck, readDeck } from "./deck";
-import { BOOST_TEN, NO_ENTITLEMENT, PLAN_ANNUAL, PLAN_MONTHLY, applyActiveSubscriptions, applyPurchase, isPro, monthlyBuildsLeft } from "./entitlement";
+import { ANDROID_ACTIVE_WINDOW_MS, ANDROID_SALES_ENABLED, BOOST_TEN, NO_ENTITLEMENT, PLAN_ANNUAL, PLAN_MONTHLY, applyActiveSubscriptions, canSell, applyPurchase, isPro, monthlyBuildsLeft } from "./entitlement";
 import { guessCourseForText, matchTopic } from "./intakeMatch";
 import { jwtExpiry, tokenStale } from "./jwt";
 import { capText } from "./limits";
@@ -423,5 +423,77 @@ describe("small pieces", () => {
   });
   it("rolls the time constants forward without drifting", () => {
     expect(HOUR * 24).toBe(DAY);
+  });
+});
+
+import { hasDateField, syllabusTextLocked, draftProblems as _dp } from "./syllabus";
+import { topicDate } from "./dates";
+
+describe("build 8: syllabus lock, course name fill, topic class dates", () => {
+  it("locks syllabus text that came from a file or photo, not an empty paste box", () => {
+    expect(syllabusTextLocked("syllabus.docx")).toBe(true);
+    expect(syllabusTextLocked("")).toBe(false);
+  });
+
+  it("fills the course name from the server's top-level or course item, else from the text", () => {
+    let n = 0; const id = () => `i${n++}`;
+    expect(mapSyllabusResponse({ courseName: "BIO 201 Cell Biology", items: [] }, id).courseName).toBe("BIO 201 Cell Biology");
+    expect(mapSyllabusResponse({ items: [{ kind: "course", label: "CHEM 110" }] }, id).courseName).toBe("CHEM 110");
+    const mapped = mapSyllabusResponse({ items: [] }, id);
+    expect(parseSyllabus("HIST 101 Western Civ", mapped).draft.courseName).toBe("HIST 101 Western Civ");
+    expect(parseSyllabus("x", { ...mapped, courseName: "Server Name" }).draft.courseName).toBe("Server Name");
+  });
+
+  it("guesses a course name from common syllabus headers", () => {
+    expect(guessCourseName("Syllabus\nBIO 201: Cell Biology\nFall 2026")).toBe("BIO 201: Cell Biology");
+    expect(guessCourseName("Course Title: Intro to Ethics\nRoom 4")).toBe("Intro to Ethics");
+    expect(guessCourseName("BIO 201 Cell Biology Syllabus\nFall 2026")).toBe("BIO 201 Cell Biology");
+    expect(guessCourseName("Welcome to the class. Read this.")).toBe("");
+  });
+
+  it("gives weekly topics a calendar date field that is validated like other dates", () => {
+    expect(hasDateField("topic")).toBe(true);
+    expect(hasDateField("material")).toBe(false);
+    let n = 0;
+    const m = mapSyllabusResponse({ items: [{ kind: "topic", label: "Cell membranes", date: "2026-09-09" }, { kind: "topic", label: "Bad", date: "Tuesday" }] }, () => `t${n++}`);
+    expect(m.items[0].date).toBe("2026-09-09");
+    expect(m.items[1].date).toBeNull();
+    const draft = { courseName: "BIO", confirmed: false, items: [{ ...m.items[0], date: "2026-13-40" }] };
+    expect(_dp(draft).some(p => p.message.includes("Fix the date"))).toBe(true);
+    expect(topicDate("2026-09-09")).toMatch(/Sep 9/);
+    expect(topicDate(null)).toBe("");
+  });
+});
+
+describe("Google Play purchases", () => {
+  const T = 1_800_000_000_000;
+  const play = { platform: "android", purchaseState: "purchased", purchaseToken: "tok" };
+  it("grants Pro for the renewal window on an active Play subscription", () => {
+    const out = applyPurchase(NO_ENTITLEMENT, { ...play, productId: PLAN_MONTHLY }, T);
+    expect(out.entitlement.until).toBe(T + ANDROID_ACTIVE_WINDOW_MS);
+    expect(isPro(out.entitlement, T + 1)).toBe(true);
+  });
+  it("grants nothing for a pending or suspended Play subscription, or one with no token", () => {
+    expect(applyPurchase(NO_ENTITLEMENT, { ...play, purchaseState: "pending", productId: PLAN_ANNUAL }, T).changed).toBe(false);
+    expect(applyPurchase(NO_ENTITLEMENT, { ...play, isSuspendedAndroid: true, productId: PLAN_ANNUAL }, T).changed).toBe(false);
+    expect(applyPurchase(NO_ENTITLEMENT, { ...play, purchaseToken: null, productId: PLAN_ANNUAL }, T).changed).toBe(false);
+  });
+  it("credits a Play boost once, keyed by the purchase token, and not while pending", () => {
+    const a = applyPurchase(NO_ENTITLEMENT, { ...play, productId: BOOST_TEN }, T);
+    expect(a.entitlement.boosts).toBe(10);
+    expect(applyPurchase(a.entitlement, { ...play, productId: BOOST_TEN }, T).changed).toBe(false);
+    expect(applyPurchase(NO_ENTITLEMENT, { ...play, purchaseState: "pending", productId: BOOST_TEN }, T).kind).toBe("ignored");
+  });
+  it("renews or ends Pro from the store's active list on Android", () => {
+    const on = applyActiveSubscriptions(NO_ENTITLEMENT, [{ productId: PLAN_ANNUAL, isActive: true, purchaseTokenAndroid: "tok" }], T);
+    expect(on.until).toBe(T + ANDROID_ACTIVE_WINDOW_MS);
+    expect(applyActiveSubscriptions(on, [], T + 1000).until).toBeNull();
+    expect(applyActiveSubscriptions(NO_ENTITLEMENT, [{ productId: PLAN_ANNUAL, isActive: true }], T).until).toBeNull();
+  });
+  it("sells on Android and iOS only", () => {
+    expect(ANDROID_SALES_ENABLED).toBe(true);
+    expect(canSell("android")).toBe(true);
+    expect(canSell("ios")).toBe(true);
+    expect(canSell("web")).toBe(false);
   });
 });

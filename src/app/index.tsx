@@ -1,12 +1,12 @@
 import { router } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { Card } from "../components/Card";
 import { openPaywall } from "../components/Paywall";
 import { Badge, Body, Btn, Empty, Kicker, Label, Note, Ring, Screen, Spinner, Sticker } from "../components/ui";
 import { countdownLabel, formatDay, formatTime } from "../core/dates";
 import { finalsBlocks, gradeMath } from "../core/plan";
-import { allowanceView, dueInfo, homeModel, courseReadiness, streakOf, weakFor } from "../core/selectors";
+import { allowanceView, dueInfo, homeModel, courseReadiness, showTour, streakOf, weakFor } from "../core/selectors";
 import { pickDeckText } from "../services/intake";
 import { useApp } from "../state/AppProvider";
 import { C } from "../theme";
@@ -22,6 +22,9 @@ const Tile = ({ icon, title, sub, onPress }: { icon: string; title: string; sub:
 export default function Home() {
   const { store, state, now } = useApp();
   const [busy, setBusy] = useState(false);
+  const tourDue = showTour(state);
+  // A brand new device sees the walkthrough once. Anyone with a course or a build never does.
+  useEffect(() => { if (tourDue) router.replace("/welcome"); }, [tourDue]);
   const model = homeModel(state, now);
   const streak = streakOf(state, now);
   const allowance = allowanceView(state, now);
@@ -63,6 +66,7 @@ export default function Home() {
         <Card title="START WITH YOUR SYLLABUS" accent={C.yellow}>
           <Body>Upload the syllabus for a class. CramJam finds the exam dates, quiz dates, due dates and grading weights, you confirm them, and your course is ready. It never uses a Study Build.</Body>
           <Btn label="ADD A SYLLABUS" onPress={() => router.push("/course")} />
+          <Btn kind="ghost" label="HOW IT WORKS" onPress={() => router.push("/help")} />
         </Card>
         <Card title="HAVE A FRIEND'S DECK?">
           <Body>Open a CramJam deck file and study it right away. It costs you no Study Builds.</Body>

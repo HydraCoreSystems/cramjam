@@ -46,7 +46,7 @@ export interface Deps {
 }
 
 export interface Course { id: string; name: string; createdAt: number; items: SkeletonItem[] }
-export interface Settings { warmupEnabled: boolean; warmupHour: number; dailyMinutes: number }
+export interface Settings { warmupEnabled: boolean; warmupHour: number; dailyMinutes: number; tourSeen: boolean }
 export interface FocusSession { at: number; minutes: number; goal: string }
 export interface MockSession { id: string; courseId: string | null; questionIds: string[]; startedAt: number; limitSec: number; difficulty: MockDifficulty; results: Record<string, MockResult> }
 
@@ -69,7 +69,7 @@ export interface AppState {
   saveFailed: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { warmupEnabled: true, warmupHour: 18, dailyMinutes: 60 };
+export const DEFAULT_SETTINGS: Settings = { warmupEnabled: true, warmupHour: 18, dailyMinutes: 60, tourSeen: false };
 
 export const initialState = (now: number): AppState => ({
   ready: false,
@@ -577,6 +577,20 @@ export class AppStore {
    * settings, and the sign in. The free allowance count and any purchases stay, so deleting
    * cannot reset what was used or lose what was paid for.
    */
+  /**
+   * Deletes the student's account on the server first, then everything on this device. If the server
+   * can't be reached or refuses, nothing is deleted anywhere and the reason comes back in plain words.
+   * A student who never signed in has no server account, so only the device is wiped.
+   */
+  async deleteAccount(): Promise<{ ok: true } | { ok: false; message: string }> {
+    if (await this.signedIn()) {
+      try { await this.d.api.deleteAccount(); }
+      catch (e) { return { ok: false, message: describeApiError(e, "account") }; }
+    }
+    await this.deleteEverything();
+    return { ok: true };
+  }
+
   async deleteEverything(): Promise<void> {
     await this.flush();
     const ids = Object.keys(this.s.builds);

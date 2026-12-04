@@ -5,7 +5,7 @@ import { Card } from "../components/Card";
 import { DraftEditor } from "../components/DraftEditor";
 import { openPaywall } from "../components/Paywall";
 import { Body, Btn, Field, H1, Kicker, Label, Note, Screen } from "../components/ui";
-import { SyllabusDraft, draftProblems, parseSyllabus } from "../core/syllabus";
+import { SyllabusDraft, draftProblems, parseSyllabus, syllabusTextLocked } from "../core/syllabus";
 import { fromFile, fromPhoto } from "../services/intake";
 import { useApp } from "../state/AppProvider";
 import { C } from "../theme";
@@ -83,6 +83,7 @@ export default function Course() {
     );
   }
 
+  const locked = syllabusTextLocked(source);
   const ready = text.trim().length >= 40;
   return (
     <Screen>
@@ -98,8 +99,10 @@ export default function Course() {
       </Card>
       {message ? <Note tone="warn">{message}</Note> : null}
       <Card title="OR PASTE THE TEXT">
-        <Field multiline value={text} onChangeText={t => { setText(t); setSource(""); }} placeholder="Paste the syllabus text here" style={{ minHeight: 150 }} />
-        {source ? <Label>{`LOADED: ${source.toUpperCase()}`}</Label> : null}
+        <Field multiline value={text} editable={!locked} onChangeText={t => { if (!locked) setText(t); }} placeholder="Paste the syllabus text here" style={[{ minHeight: 150 }, locked && { opacity: 0.8 }]} />
+        {source ? <Label>{`LOADED: ${source.toUpperCase()} (VIEW ONLY)`}</Label> : null}
+        {locked ? <Body>This is your professor's document, so it can't be edited here. Choose another file to replace it, or remove it to paste your own text.</Body> : null}
+        {locked ? <Btn kind="ghost" small label="REMOVE THIS FILE, PASTE INSTEAD" onPress={() => { setText(""); setSource(""); }} /> : null}
         <Btn label="READ MY SYLLABUS" onPress={read} disabled={!ready} />
         {!ready && text.length > 0 ? <Body>That looks short. Paste the whole syllabus for the best result.</Body> : null}
       </Card>

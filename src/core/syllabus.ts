@@ -30,6 +30,10 @@ export interface SkeletonItem {
 export interface SyllabusDraft { courseName: string; items: SkeletonItem[]; confirmed: boolean }
 
 export const isDatedKind = (k: ItemKind) => k === "exam" || k === "quiz" || k === "assignment";
+/** Weekly topics carry the calendar date of the class session that covers them. Optional, never a countdown. */
+export const hasDateField = (k: ItemKind) => isDatedKind(k) || k === "topic";
+/** The syllabus is the professor's document: text that came from a file or photo is view only. */
+export const syllabusTextLocked = (source: string) => source.trim().length > 0;
 export const isTestKind = (k: ItemKind) => k === "exam" || k === "quiz";
 
 const KIND_ALIASES: Record<string, ItemKind | "course"> = {
@@ -72,7 +76,9 @@ export function mapSyllabusResponse(resp: unknown, newId: () => string): Syllabu
   const list = (resp as { items?: unknown } | null)?.items;
   if (!Array.isArray(list)) throw new SyllabusResponseError("The syllabus reader sent back something CramJam could not read.");
   const items: SkeletonItem[] = [];
-  let courseName: string | null = null;
+  const top = resp as { courseName?: unknown; course_name?: unknown; course?: unknown };
+  const topName = [top.courseName, top.course_name, top.course].find((v): v is string => typeof v === "string" && v.trim().length > 0);
+  let courseName: string | null = topName ? topName.trim() : null;
   let dropped = 0;
   for (const raw of list) {
     if (!raw || typeof raw !== "object") { dropped++; continue; }
@@ -107,18 +113,20 @@ export function mapSyllabusResponse(resp: unknown, newId: () => string): Syllabu
  */
 export function parseSyllabus(courseName: string, mapped?: SyllabusMapping): { draft: SyllabusDraft; buildsSpent: 0 } {
   return {
-    draft: { courseName: mapped?.courseName ?? courseName, items: mapped?.items ?? [], confirmed: false },
+    draft: { courseName: mapped?.courseName?.trim() || courseName, items: mapped?.items ?? [], confirmed: false },
     buildsSpent: 0,
   };
 }
 
-/** The first line that looks like a course title, used only to prefill the editable name field. */
+/** The best line that looks like a course title, used to prefill the course name box (the student can correct it). */
 export function guessCourseName(text: string): string {
   const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean).slice(0, 25);
-  const code = lines.find(l => /^[A-Z]{2,5}\s?-?\d{3,4}[A-Z]?\b/.test(l) && l.length <= 90);
-  if (code) return code;
+  const code = lines.find(l => /^[A-Za-z]{2,5}\s?-?\s?\d{3,4}[A-Za-z]?\b/.test(l) && l.length <= 90);
+  if (code) return code.replace(/\s*\bsyllabus\b\s*$/i, "").trim();
   const titled = lines.find(l => /^(course|class)\s*(title|name)?\s*:/i.test(l));
   if (titled) return titled.replace(/^[^:]*:\s*/, "").slice(0, 90);
+  const embedded = lines.find(l => /\b[A-Za-z]{2,5}\s?-?\s?\d{3,4}[A-Za-z]?\b/.test(l) && l.length <= 90 && !/\b(office|room|exam|quiz|due)\b/i.test(l));
+  if (embedded) return embedded.replace(/\s*\bsyllabus\b\s*$/i, "").trim();
   return "";
 }
 

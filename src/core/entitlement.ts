@@ -14,7 +14,17 @@ export const PRO_MONTHLY_BUILDS = 50;
 export interface Entitlement { until: number | null; boosts: number; credited?: string[] }
 export const NO_ENTITLEMENT: Entitlement = { until: null, boosts: 0 };
 export const isPro = (e: Entitlement, now = Date.now()) => typeof e.until === "number" && e.until > now;
-export const canSell = (platform: string) => platform === "ios";
+/**
+ * Google Play billing is on. Android has its own account, Google sign in, so an Android student can start a
+ * Study Build and a Pro plan or Boost pack buys something usable. It was held off only while no Android sign in existed.
+ */
+export const ANDROID_SALES_ENABLED = true;
+export const canSell = (platform: string) => platform === "ios" || (platform === "android" && ANDROID_SALES_ENABLED);
+/**
+ * Google Play reports no expiry date to the app. An active subscription grants Pro for this long, and
+ * every launch and restore asks Play again, so the window renews while the plan is active and ends soon after it lapses.
+ */
+export const ANDROID_ACTIVE_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 
 /**
  * Builds still available. Free: the lifetime free allowance minus builds used.
@@ -32,6 +42,11 @@ export interface PurchaseLike {
   transactionId?: string | null;
   expirationDateIOS?: number | null;
   quantity?: number | null;
+  /** Google Play fields. */
+  purchaseToken?: string | null;
+  purchaseState?: string | null;
+  isSuspendedAndroid?: boolean | null;
+  platform?: string | null;
 }
 
 export interface PurchaseOutcome {
@@ -46,13 +61,17 @@ const CREDITED_KEEP = 200;
 /** Turns one purchase or restore result into the Entitlement value. */
 export function applyPurchase(e: Entitlement, p: PurchaseLike, now = Date.now()): PurchaseOutcome {
   if ((SUBSCRIPTION_SKUS as readonly string[]).includes(p.productId)) {
-    const exp = p.expirationDateIOS;
+    let exp = p.expirationDateIOS;
+    if (typeof exp !== "number" && p.platform === "android" && p.purchaseState === "purchased" && !p.isSuspendedAndroid && p.purchaseToken) {
+      exp = now + ANDROID_ACTIVE_WINDOW_MS;
+    }
     if (typeof exp !== "number" || exp <= now) return { entitlement: e, kind: "ignored", changed: false };
     const until = Math.max(e.until ?? 0, exp);
     return { entitlement: { ...e, until }, kind: "subscription", changed: until !== e.until };
   }
   if (p.productId === BOOST_TEN) {
-    const key = p.transactionId ?? p.id ?? null;
+    if (p.platform === "android" && p.purchaseState !== "purchased") return { entitlement: e, kind: "ignored", changed: false };
+    const key = p.transactionId ?? p.id ?? p.purchaseToken ?? null;
     if (!key) return { entitlement: e, kind: "ignored", changed: false };
     const seen = e.credited ?? [];
     if (seen.includes(key)) return { entitlement: e, kind: "boost", changed: false };
@@ -66,7 +85,7 @@ export function applyPurchase(e: Entitlement, p: PurchaseLike, now = Date.now())
   return { entitlement: e, kind: "ignored", changed: false };
 }
 
-export interface ActiveSubLike { productId: string; isActive?: boolean; expirationDateIOS?: number | null }
+export interface ActiveSubLike { productId: string; isActive?: boolean; expirationDateIOS?: number | null; purchaseTokenAndroid?: string | null }
 
 /**
  * Applies a successful store query for active subscriptions. Authoritative: when the store answered
@@ -77,7 +96,7 @@ export function applyActiveSubscriptions(e: Entitlement, subs: ActiveSubLike[], 
   for (const s of subs) {
     if (!(SUBSCRIPTION_SKUS as readonly string[]).includes(s.productId)) continue;
     if (s.isActive === false) continue;
-    const exp = s.expirationDateIOS;
+    const exp = typeof s.expirationDateIOS === "number" ? s.expirationDateIOS : s.isActive && s.purchaseTokenAndroid ? now + ANDROID_ACTIVE_WINDOW_MS : null;
     if (typeof exp === "number" && exp > now) until = Math.max(until ?? 0, exp);
   }
   return { ...e, until };

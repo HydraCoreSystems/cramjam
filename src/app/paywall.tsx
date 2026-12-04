@@ -1,12 +1,12 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { Linking, Text, View } from "react-native";
+import { Linking, Platform, Text, View } from "react-native";
 import { Card } from "../components/Card";
 import { Badge, Body, Btn, H1, Kicker, Label, Note, Screen, Spinner } from "../components/ui";
 import { BOOST_TEN, PLAN_ANNUAL, PLAN_MONTHLY, isPro } from "../core/entitlement";
 import { PRIVACY_URL, TERMS_URL } from "../core/links";
 import { PaywallReason } from "../core/store";
-import { StoreProduct, buy, iapAvailable, loadCatalog, restore } from "../services/iap";
+import { StoreProduct, accountName, buy, iapAvailable, loadCatalog, restore, storeName } from "../services/iap";
 import { useApp } from "../state/AppProvider";
 import { C } from "../theme";
 
@@ -65,8 +65,8 @@ export default function Paywall() {
     try {
       const subs = await restore();
       await store.recordActiveSubscriptions(subs);
-      setMsg(subs.some(s => s.isActive !== false) ? "Restored." : "No active subscription was found for this Apple account.");
-    } catch { setMsg("The App Store can't be reached, so nothing could be restored. Try again in a moment."); }
+      setMsg(subs.some(s => s.isActive !== false) ? "Restored." : "No active subscription was found for this " + accountName() + ".");
+    } catch { setMsg("Can't reach " + storeName() + ", so nothing could be restored. Try again in a moment."); }
     setPending(null);
   };
 
@@ -86,7 +86,7 @@ export default function Paywall() {
       {problem === "platform" ? <Note tone="warn" title="PURCHASES ARE ON IPHONE AND IPAD">Subscriptions and Boost packs are sold in the iOS app. Everything you've already built keeps working here.</Note> : null}
       {problem === "store" ? (
         <>
-          <Note tone="bad" title="THE APP STORE CAN'T BE REACHED">Prices can't be shown and nothing can be bought right now. Nothing was charged. Check your connection and try again.</Note>
+          <Note tone="bad" title={"CAN'T REACH " + storeName().toUpperCase()}>Prices can't be shown and nothing can be bought right now. Nothing was charged. Check your connection and try again.</Note>
           <Btn label="TRY AGAIN" onPress={load} />
         </>
       ) : null}
@@ -119,7 +119,7 @@ export default function Paywall() {
       {msg ? <Note tone="info">{msg}</Note> : null}
       {iapAvailable() ? <Btn kind="ghost" label="RESTORE PURCHASES" busy={pending === "restore"} disabled={!!pending} onPress={doRestore} /> : null}
       <Label>SUBSCRIPTION TERMS</Label>
-      <Body>Subscriptions renew automatically unless cancelled at least 24 hours before the end of the current period. Payment is charged to your Apple ID. Manage or cancel any time in Settings, then Apple ID, then Subscriptions. Studying material you've already built is always free.</Body>
+      <Body>Subscriptions renew automatically unless cancelled at least 24 hours before the end of the current period. {Platform.OS === "android" ? "Payment is charged to your Google Play account. Manage or cancel any time in Google Play, under Payments and subscriptions." : "Payment is charged to your Apple ID. Manage or cancel any time in Settings, then Apple ID, then Subscriptions."} Studying material you've already built is always free.</Body>
       <Btn small kind="ghost" label="TERMS OF USE" onPress={() => void Linking.openURL(TERMS_URL)} />
       <Btn small kind="ghost" label="PRIVACY POLICY" onPress={() => void Linking.openURL(PRIVACY_URL)} />
     </Screen>

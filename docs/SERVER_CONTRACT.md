@@ -37,3 +37,20 @@ The app says plainly, where material is picked, that the text of a syllabus or s
 
 ## Dev mock
 `src/dev/mockServer.ts` answers all three endpoints only when `__DEV__` and `EXPO_PUBLIC_MOCK_GENERATION=1`. The guard is inline in `src/services/apiFactory.ts`, and a production Hermes bundle contains none of the mock.
+
+## Sign in on Android (added with the Android build)
+Android signs in with Google. The Google ID token goes in the same Authorization Bearer slot the Apple identity token uses on iOS.
+The server must accept both:
+* Apple: iss https://appleid.apple.com, audience the iOS bundle ID.
+* Google: iss https://accounts.google.com, audience the OAuth Web client ID (the repository variable GOOGLE_WEB_CLIENT_ID), keys from Google's published JWKS. Google ID tokens last about an hour; the client renews them silently.
+Decision (Phil): accounts stay separate across platforms. The account key is `apple:<sub>` or `google:<sub>`. No linking, and the iOS app does not request email.
+Reference code that verifies both tokens: `server-reference/identity.ts` (no dependencies, tested).
+
+## DELETE /v1/account
+Required by Google Play (and good practice on iOS). Bearer token as on every other call. Deletes the account and everything the server holds for it.
+* 204: deleted, or already gone (idempotent). The app also treats 404 as done.
+* 401/403: bad or expired token. The app tells the student to sign in again and deletes nothing.
+* 5xx or unreachable: the app deletes nothing locally and says so.
+On 204 the app wipes the device. It keeps the local build counter and purchases, so deleting cannot reset the free allowance or lose what was paid for.
+Reference handler: `server-reference/account.ts`. It needs an `AccountStore.deleteAccount(accountKey)` wired to the server's real records.
+A public web page for account deletion is also needed for the Play listing (see the build report).

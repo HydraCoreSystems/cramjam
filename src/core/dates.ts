@@ -72,3 +72,9 @@ export function countdownLabel(target: number, now: number): string {
   if (d === 1) return "TOMORROW";
   return `${d} DAYS`;
 }
+
+/** "Tue, Sep 9: " for a weekly topic's class date, or "" when it has none. */
+export const topicDate = (date: string | null): string => {
+  const p = parseItemDate(date);
+  return p ? `${formatDay(p.ms)}: ` : "";
+};

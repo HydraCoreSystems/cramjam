@@ -1,8 +1,8 @@
 import JSZip from "jszip";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ asset: { uri: "file:///x", name: "", mimeType: "" }, bytes: new Uint8Array() as Uint8Array }));
-vi.mock("expo-document-picker", () => ({ getDocumentAsync: async () => ({ canceled: false, assets: [state.asset] }) }));
+const state = vi.hoisted(() => ({ opts: undefined as any, asset: { uri: "file:///x", name: "", mimeType: "" }, bytes: new Uint8Array() as Uint8Array }));
+vi.mock("expo-document-picker", () => ({ getDocumentAsync: async (o: any) => { state.opts = o; return ({ canceled: false, assets: [state.asset] }); } }));
 vi.mock("expo-image-picker", () => ({}));
 vi.mock("expo-text-extractor", () => ({ extractTextFromImage: async () => [], isSupported: false }));
 vi.mock("expo-file-system", () => ({
@@ -10,7 +10,7 @@ vi.mock("expo-file-system", () => ({
 }));
 
 import { extractDocxText } from "../core/docx";
-import { fromFile } from "./intake";
+import { fromFile, FILE_PICKER_TYPES } from "./intake";
 
 const WORD = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 async function makeDocx(body: string): Promise<Uint8Array> {
@@ -38,7 +38,40 @@ describe("extractDocxText", () => {
 });
 
 describe("fromFile Word handling", () => {
+  it("lists both Word mime types in the picker type list (iOS dims files otherwise)", async () => {
+    state.asset.name = "a.txt";
+    await fromFile();
+    expect(state.opts.type).toContain("application/msword");
+    expect(state.opts.type).toContain("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+  });
+
+  it("routes by docx mime type even when the name has no .docx ending", async () => {
+    state.asset.name = "syllabus";
+    state.asset.mimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    state.bytes = await makeDocx(`<w:p><w:r><w:t>Exam 1 on Oct 5</w:t></w:r></w:p>`);
+    expect(await fromFile()).toEqual({ ok: true, text: "Exam 1 on Oct 5", label: "syllabus" });
+  });
+
+  it("rejects legacy msword mime with the reader message", async () => {
+    state.asset.name = "syllabus";
+    state.asset.mimeType = "application/msword";
+    const r = await fromFile();
+    expect(r.ok === false && r.message).toContain("needs a reader");
+  });
+
   beforeEach(() => { state.asset = { uri: "file:///x", name: "", mimeType: "" }; });
+
+  it("lists both Word mime types in the picker type list", () => {
+    expect(FILE_PICKER_TYPES).toContain("application/msword");
+    expect(FILE_PICKER_TYPES).toContain("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+  });
+
+  it("routes a Word file by mime type when the name has no .docx ending", async () => {
+    state.asset.name = "syllabus";
+    state.asset.mimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    state.bytes = await makeDocx(`<w:p><w:r><w:t>Exam 1 on Oct 5</w:t></w:r></w:p>`);
+    expect(await fromFile()).toEqual({ ok: true, text: "Exam 1 on Oct 5", label: "syllabus" });
+  });
 
   it("accepts syllabus.docx and returns its text", async () => {
     state.asset.name = "syllabus.docx";

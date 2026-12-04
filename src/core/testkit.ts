@@ -56,6 +56,7 @@ export interface Harness {
   notified: { dated: PlannedNotification[]; daily: DailyNotification[] }[];
   clock: { now: number };
   auth: { user: string | null };
+  deleteCalls: { count: number };
 }
 
 export function harness(opts: { signedIn?: boolean; api?: Partial<Api>; app?: MemKV; chain?: MemKV; now?: number; clock?: { now: number } } = {}): Harness {
@@ -66,11 +67,13 @@ export function harness(opts: { signedIn?: boolean; api?: Partial<Api>; app?: Me
   const buildCalls: BuildRequest[] = [];
   const askCalls: AskRequest[] = [];
   const notified: Harness["notified"] = [];
+  const deleteCalls = { count: 0 };
   let n = 0;
   const api: Api = {
     build: async req => { buildCalls.push(req); return goodBuild(req); },
     syllabus: async () => ({ items: [] }),
     ask: async (req): Promise<AskResponse> => { askCalls.push(req); return { answer: "ok", sourcePointers: [] }; },
+    deleteAccount: async () => { deleteCalls.count++; },
     ...opts.api,
   };
   const authPort: AuthPort = {
@@ -81,7 +84,7 @@ export function harness(opts: { signedIn?: boolean; api?: Partial<Api>; app?: Me
   };
   const notifier: NotifierPort = { sync: async (dated, daily) => { notified.push({ dated, daily }); return true; } };
   const deps: Deps = { kv: app, keychain: rawKV(chain), appString: rawKV(app), api, sha256, now: () => clock.now, newId: () => `id${++n}`, auth: authPort, notifier };
-  return { store: new AppStore(deps), deps, app, chain, buildCalls, askCalls, notified, clock, auth };
+  return { store: new AppStore(deps), deps, app, chain, buildCalls, askCalls, notified, clock, auth, deleteCalls };
 }
 
 /** Distinct material of enough length, so each call is a new fingerprint. */
