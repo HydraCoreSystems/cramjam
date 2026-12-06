@@ -22,8 +22,16 @@ if [ "$DEBUGGABLE" = "true" ]; then echo "FAIL: bundle is debuggable"; FAIL=1; e
 echo "--- permissions"
 MANIFEST="$(bt dump manifest --bundle "$AAB")"
 printf '%s\n' "$MANIFEST" | grep -o 'android\.permission\.[A-Za-z_.]*' | sort -u
-for BAD in RECORD_AUDIO SYSTEM_ALERT_WINDOW; do
+# The microphone is now part of the app (lecture recording), so RECORD_AUDIO must be present. Nothing else may be added
+# beyond the set every earlier build carried.
+ALLOWED="ACCESS_NETWORK_STATE BIND_JOB_SERVICE CAMERA DUMP INTERNET POST_NOTIFICATIONS READ_APP_BADGE READ_EXTERNAL_STORAGE RECEIVE_BOOT_COMPLETED RECORD_AUDIO USE_BIOMETRIC USE_FINGERPRINT VIBRATE WAKE_LOCK WRITE_EXTERNAL_STORAGE"
+if grep -q "android.permission.RECORD_AUDIO" <<< "$MANIFEST"; then echo "microphone:  RECORD_AUDIO present"; else echo "FAIL: RECORD_AUDIO is missing (lecture recording needs it)"; FAIL=1; fi
+for BAD in SYSTEM_ALERT_WINDOW MODIFY_AUDIO_SETTINGS FOREGROUND_SERVICE; do
   if grep -q "android.permission.$BAD" <<< "$MANIFEST"; then echo "FAIL: $BAD is present"; FAIL=1; fi
+done
+PERMS="$(printf '%s\n' "$MANIFEST" | grep -o 'android\.permission\.[A-Za-z_]*' | sed 's/android\.permission\.//' | sort -u)"
+for P in $PERMS; do
+  case " $ALLOWED " in *" $P "*) ;; *) echo "FAIL: permission $P is beyond the existing set plus microphone"; FAIL=1 ;; esac
 done
 
 echo "--- production JS"
@@ -41,6 +49,15 @@ if [ -z "$JS" ]; then echo "FAIL: no JS bundle in base/assets"; FAIL=1; else
   if grep -aq "DEV MOCK" "$TMP/js.bin"; then echo "FAIL: dev mock text found in the bundle"; FAIL=1; else echo "dev mock:    absent"; fi
   if grep -aqF "$WANT_GCLIENT" "$TMP/js.bin"; then echo "google sign in: web client ID is in the bundle"; else echo "FAIL: Google web client ID not found in the bundle"; FAIL=1; fi
   if grep -aq "cramjam-server.vercel.app" "$TMP/js.bin"; then echo "server base: present"; else echo "FAIL: SERVER_BASE not found in bundle"; FAIL=1; fi
+  if grep -aq "ExpoAudio" "$TMP/js.bin"; then echo "expo-audio:  in the bundle"; else echo "FAIL: expo-audio is not in the bundle"; FAIL=1; fi
+  # The allowance numbers the copy states must match the constants in src/core/counter.ts.
+  REPO="$(cd "$(dirname "$0")/.." && pwd)"
+  num() { sed -n "s/^export const $1 = \([0-9][0-9]*\);.*/\1/p" "$REPO/src/core/counter.ts"; }
+  word() { case "$1" in 1) echo one;; 2) echo two;; 3) echo three;; 4) echo four;; 5) echo five;; 6) echo six;; 7) echo seven;; 8) echo eight;; 9) echo nine;; 10) echo ten;; *) echo "$1";; esac; }
+  BW="$(word "$(num FREE_BUILDS_PER_MONTH)")"; MW="$(word "$(num FREE_MOCKS_PER_MONTH)")"; CW="$(word "$(num FREE_COURSES)")"
+  PHRASE="You get $BW free Study Builds and $MW free mock exams every month"
+  if grep -aqF "$PHRASE" "$TMP/js.bin"; then echo "allowance copy: matches constants (builds $BW, mocks $MW, courses $CW)"; else echo "FAIL: allowance copy in the bundle does not match counter.ts ($PHRASE)"; FAIL=1; fi
+  if grep -aqF "Your first $CW courses are free too" "$TMP/js.bin"; then echo "course copy: matches constant"; else echo "FAIL: course copy in the bundle does not match counter.ts"; FAIL=1; fi
   rm -rf "$TMP"
 fi
 

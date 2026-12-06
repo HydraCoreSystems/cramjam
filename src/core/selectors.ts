@@ -1,5 +1,5 @@
 import { FullBuild } from "./build";
-import { FREE_BUILDS } from "./counter";
+import { FREE_BUILDS_PER_MONTH, counterNow } from "./counter";
 import { DAY } from "./dates";
 import { PRO_MONTHLY_BUILDS, isPro } from "./entitlement";
 import { CourseLike, DatedItem, finalsTarget, upcomingItems, upcomingTests } from "./plan";
@@ -68,8 +68,8 @@ export function allowanceView(s: AppState, now: number): AllowanceView {
     const low = left <= 5;
     return { pro, boosts, low, text: low ? `CramJam Pro. ${left} base build${left === 1 ? "" : "s"} left this month${extra}` : `CramJam Pro${extra}` };
   }
-  const left = Math.max(0, FREE_BUILDS - s.counter.builds);
-  return { pro, boosts, low: left + boosts === 0, text: `${left} of ${FREE_BUILDS} free Study Builds left${extra}` };
+  const left = Math.max(0, FREE_BUILDS_PER_MONTH - counterNow(s.counter, now).builds);
+  return { pro, boosts, low: left + boosts === 0, text: `${left} of ${FREE_BUILDS_PER_MONTH} free Study Builds left this month${extra}` };
 }
 
 export type HomeModel =

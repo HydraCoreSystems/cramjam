@@ -5,6 +5,7 @@ import { Card } from "../components/Card";
 import { DraftEditor } from "../components/DraftEditor";
 import { openPaywall } from "../components/Paywall";
 import { Body, Btn, Field, H1, Kicker, Label, Note, Screen } from "../components/ui";
+import { FREE_COURSES } from "../core/counter";
 import { SyllabusDraft, draftProblems, parseSyllabus, syllabusTextLocked } from "../core/syllabus";
 import { fromFile, fromPhoto } from "../services/intake";
 import { useApp } from "../state/AppProvider";
@@ -25,7 +26,8 @@ export default function Course() {
   const [problems, setProblems] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const free = !store.isPro();
-  const hasCourse = state.courses.length >= 1;
+  /** The free total of courses is used up (a standing total, it does not refill each month). */
+  const hasCourse = state.counter.courses >= FREE_COURSES;
 
   const take = async (r: Awaited<ReturnType<typeof fromFile>>) => {
     if (!r.ok) { if (!r.cancelled) setMessage(r.message); return; }
@@ -76,7 +78,7 @@ export default function Course() {
         <Field label="COURSE NAME" value={draft.courseName} onChangeText={t => setDraft({ ...draft, courseName: t })} placeholder="BIO 201 Cell Biology" />
         <DraftEditor items={draft.items} onChange={items => setDraft({ ...draft, items })} newId={() => Crypto.randomUUID()} />
         {problems.length ? <Note tone="bad" title="FIX THESE FIRST">{problems.join("\n")}</Note> : null}
-        {hasCourse && free ? <Note tone="warn">Free includes one course. You can finish reading this syllabus now, but saving a second course needs CramJam Pro.</Note> : null}
+        {hasCourse && free ? <Note tone="warn">Free includes two courses in total, and you have used them. You can finish reading this syllabus now, but saving another course needs CramJam Pro.</Note> : null}
         <Btn label="SAVE THIS COURSE" onPress={save} busy={saving} />
         <Text style={{ color: C.green, fontWeight: "900", textAlign: "center", fontSize: 12, letterSpacing: 1 }}>SYLLABUS SETUP NEVER SPENDS A STUDY BUILD</Text>
       </Screen>
@@ -90,12 +92,12 @@ export default function Course() {
       <Kicker>SYLLABUS FIRST</Kicker>
       <H1>Start with the syllabus</H1>
       <Body>Upload it free. Confirm every date and weight before CramJam creates your course.</Body>
-      {hasCourse && free ? <Note tone="info">You already have your free course. You can read another syllabus, but saving it as a second course needs CramJam Pro.</Note> : null}
+      {hasCourse && free ? <Note tone="info">You have used your two free courses. They are a total, not a monthly refill. You can read another syllabus, but saving it as a new course needs CramJam Pro.</Note> : null}
       <Card title="DROP IN YOUR SYLLABUS" accent={C.yellow}>
         <Btn label="CHOOSE A FILE" onPress={async () => take(await fromFile())} />
         <Btn kind="violet" label="TAKE A PHOTO" onPress={async () => take(await fromPhoto("camera"))} />
         <Btn kind="ghost" label="PHOTOS FROM YOUR LIBRARY" onPress={async () => take(await fromPhoto("library"))} />
-        <Body>Text files and photos are read on your device. For a PDF, take a photo of the pages or paste the text below.</Body>
+        <Body>Text files, Word files and photos are read on your device. A PDF or PowerPoint (.pptx) file is sent to CramJam's server so the text can be read out of it, then thrown away. Reading a syllabus never uses a Study Build. Using Google Slides? Export it as a PDF or PPTX first.</Body>
       </Card>
       {message ? <Note tone="warn">{message}</Note> : null}
       <Card title="OR PASTE THE TEXT">

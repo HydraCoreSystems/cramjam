@@ -140,7 +140,7 @@ export class AppStore {
 
   constructor(private d: Deps) {
     this.s = initialState(d.now());
-    this.counter = new CounterStore(d.keychain, d.appString);
+    this.counter = new CounterStore(d.keychain, d.appString, d.now);
   }
 
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
@@ -244,14 +244,14 @@ export class AppStore {
     const pro = this.isPro();
     if (pro) {
       if (this.s.proUsage.used < PRO_MONTHLY_BUILDS) return { allowed: true, source: "pro" };
-    } else if (gate("build", this.s.counter, false).allowed) {
+    } else if (gate("build", this.s.counter, false, this.d.now()).allowed) {
       return { allowed: true, source: "free" };
     }
     if (e.boosts > 0) return { allowed: true, source: "boost" };
     return { allowed: false, reason: pro ? "pro-exhausted" : "build" };
   }
-  courseGate(): Gate { return gate("course", this.s.counter, this.isPro()); }
-  mockGate(): Gate { return gate("mock", this.s.counter, this.isPro()); }
+  courseGate(): Gate { return gate("course", this.s.counter, this.isPro(), this.d.now()); }
+  mockGate(): Gate { return gate("mock", this.s.counter, this.isPro(), this.d.now()); }
 
   // Account -------------------------------------------------------------------
 
@@ -351,7 +351,7 @@ export class AppStore {
       const course = this.s.courses.find(c => c.id === input.courseId) ?? null;
       let raw: unknown;
       try {
-        raw = await this.d.api.build({ fingerprint: hash, text: capped.text, courseName: course?.name ?? "", examDate: this.nextExamDate(course?.id ?? null) });
+        raw = await this.d.api.build({ fingerprint: hash, text: capped.text, courseName: course?.name ?? "", examDate: this.nextExamDate(course?.id ?? null), source: g.source });
       } catch (e) {
         if (e instanceof ApiError && e.kind === "limit") return { status: "paywall", reason: "server-limit" };
         return { status: "error", message: describeApiError(e, "build") };

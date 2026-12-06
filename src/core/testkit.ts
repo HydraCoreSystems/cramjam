@@ -72,6 +72,10 @@ export function harness(opts: { signedIn?: boolean; api?: Partial<Api>; app?: Me
   const api: Api = {
     build: async req => { buildCalls.push(req); return goodBuild(req); },
     syllabus: async () => ({ items: [] }),
+    requestUpload: async () => ({ uploadUrl: "https://blob.test/put/x", pathname: "up/x/y.pdf" }),
+    putUpload: async () => {},
+    extract: async () => ({ text: "", kind: "pdf" as const, units: 1, reason: "unreadable" as const }),
+    transcribe: async req => ({ text: "transcript", durationSeconds: req.durationSeconds }),
     ask: async (req): Promise<AskResponse> => { askCalls.push(req); return { answer: "ok", sourcePointers: [] }; },
     deleteAccount: async () => { deleteCalls.count++; },
     ...opts.api,

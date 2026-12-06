@@ -295,8 +295,8 @@ describe("purchase results become the Entitlement value", () => {
   it("the allowance counts down for Pro and for free, with boosts on top", () => {
     const pro = { until: future, boosts: 0 };
     expect(monthlyBuildsLeft(0, pro, T0)).toBeGreaterThan(monthlyBuildsLeft(5, pro, T0));
-    expect(monthlyBuildsLeft(1, NO_ENTITLEMENT, T0)).toBe(2);
-    expect(monthlyBuildsLeft(3, { until: null, boosts: 4 }, T0)).toBe(4);
+    expect(monthlyBuildsLeft(1, NO_ENTITLEMENT, T0)).toBe(4);
+    expect(monthlyBuildsLeft(5, { until: null, boosts: 4 }, T0)).toBe(4);
   });
 });
 
