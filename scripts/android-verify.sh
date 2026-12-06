@@ -19,7 +19,7 @@ echo "package:     $PKG"; echo "versionCode: $CODE"; echo "versionName: $NAME"
 DEBUGGABLE="$(bt dump manifest --bundle "$AAB" --xpath /manifest/application/@android:debuggable 2>/dev/null || true)"
 if [ "$DEBUGGABLE" = "true" ]; then echo "FAIL: bundle is debuggable"; FAIL=1; else echo "debuggable:  no"; fi
 
-echo "--- permissions"
+echo "== permissions"
 MANIFEST="$(bt dump manifest --bundle "$AAB")"
 printf '%s\n' "$MANIFEST" | grep -o 'android\.permission\.[A-Za-z_.]*' | sort -u
 # The microphone is now part of the app (lecture recording), so RECORD_AUDIO must be present. Nothing else may be added
@@ -34,7 +34,7 @@ for P in $PERMS; do
   case " $ALLOWED " in *" $P "*) ;; *) echo "FAIL: permission $P is beyond the existing set plus microphone"; FAIL=1 ;; esac
 done
 
-echo "--- production JS"
+echo "== production JS"
 JS="$(unzip -Z1 "$AAB" | grep -E '^base/assets/(index\.android\.bundle|.*\.hbc)$' | head -n 1 || true)"
 if [ -z "$JS" ]; then echo "FAIL: no JS bundle in base/assets"; FAIL=1; else
   # Never pipe into grep -q or head: they close the pipe early, and with pipefail that shows up as a false
@@ -61,7 +61,7 @@ if [ -z "$JS" ]; then echo "FAIL: no JS bundle in base/assets"; FAIL=1; else
   rm -rf "$TMP"
 fi
 
-echo "--- signing"
+echo "== signing"
 VOUT="$(jarsigner -verify "$AAB" 2>&1 || true)"
 printf '%s\n' "$VOUT" | sed -n '1,3p'
 if grep -q "jar verified" <<< "$VOUT"; then echo "signature:   verified"; else echo "FAIL: signature did not verify"; FAIL=1; fi
