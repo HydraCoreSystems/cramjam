@@ -5,6 +5,7 @@ import { Card } from "../components/Card";
 import { DraftEditor } from "../components/DraftEditor";
 import { openPaywall } from "../components/Paywall";
 import { Body, Btn, Field, H1, Kicker, Label, Note, Screen } from "../components/ui";
+import { FREE_COURSES, counterNow } from "../core/counter";
 import { SyllabusDraft, draftProblems, parseSyllabus, syllabusTextLocked } from "../core/syllabus";
 import { fromFile, fromPhoto } from "../services/intake";
 import { useApp } from "../state/AppProvider";
@@ -25,7 +26,8 @@ export default function Course() {
   const [problems, setProblems] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const free = !store.isPro();
-  const hasCourse = state.courses.length >= 1;
+  /** This month's free courses are used up. The count starts over when a new month begins. */
+  const hasCourse = counterNow(state.counter, Date.now()).courses >= FREE_COURSES;
 
   const take = async (r: Awaited<ReturnType<typeof fromFile>>) => {
     if (!r.ok) { if (!r.cancelled) setMessage(r.message); return; }
@@ -76,7 +78,7 @@ export default function Course() {
         <Field label="COURSE NAME" value={draft.courseName} onChangeText={t => setDraft({ ...draft, courseName: t })} placeholder="BIO 201 Cell Biology" />
         <DraftEditor items={draft.items} onChange={items => setDraft({ ...draft, items })} newId={() => Crypto.randomUUID()} />
         {problems.length ? <Note tone="bad" title="FIX THESE FIRST">{problems.join("\n")}</Note> : null}
-        {hasCourse && free ? <Note tone="warn">Free includes one course. You can finish reading this syllabus now, but saving a second course needs CramJam Pro.</Note> : null}
+        {hasCourse && free ? <Note tone="warn">Free includes two courses a month, and you have used them this month. You can finish reading this syllabus now, but saving another course needs CramJam Pro, or you can wait for next month.</Note> : null}
         <Btn label="SAVE THIS COURSE" onPress={save} busy={saving} />
         <Text style={{ color: C.green, fontWeight: "900", textAlign: "center", fontSize: 12, letterSpacing: 1 }}>SYLLABUS SETUP NEVER SPENDS A STUDY BUILD</Text>
       </Screen>
@@ -90,7 +92,7 @@ export default function Course() {
       <Kicker>SYLLABUS FIRST</Kicker>
       <H1>Start with the syllabus</H1>
       <Body>Upload it free. Confirm every date and weight before CramJam creates your course.</Body>
-      {hasCourse && free ? <Note tone="info">You already have your free course. You can read another syllabus, but saving it as a second course needs CramJam Pro.</Note> : null}
+      {hasCourse && free ? <Note tone="info">You have used your two free courses this month. They refill when a new month starts. You can read another syllabus, but saving it as a new course needs CramJam Pro until then.</Note> : null}
       <Card title="DROP IN YOUR SYLLABUS" accent={C.yellow}>
         <Btn label="CHOOSE A FILE" onPress={async () => take(await fromFile())} />
         <Btn kind="violet" label="TAKE A PHOTO" onPress={async () => take(await fromPhoto("camera"))} />

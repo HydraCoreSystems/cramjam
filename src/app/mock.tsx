@@ -7,6 +7,7 @@ import { QuestionInput, Response, hasResponse } from "../components/QuestionInpu
 import { ResultCard, ViewHandle } from "../components/ResultCard";
 import { SourceBox } from "../components/SourceBox";
 import { Bar, Body, Btn, Chip, Empty, H1, Kicker, Label, Note, Ring, Row, Screen } from "../components/ui";
+import { FREE_MOCKS_PER_MONTH, counterNow } from "../core/counter";
 import { bankOf } from "../core/selectors";
 import { MISTAKE_REASONS, MOCK_LENGTHS, MockDifficulty, MockReport, Question, SECONDS_PER_QUESTION, checkAnswer } from "../core/study";
 import { shareView } from "../services/share";
@@ -17,7 +18,7 @@ const mmss = (sec: number) => `${Math.floor(Math.max(0, sec) / 60)}:${String(Mat
 
 export default function Mock() {
   const params = useLocalSearchParams<{ scope?: string; report?: string }>();
-  const { store, state } = useApp();
+  const { store, state, now } = useApp();
   const scope = params.scope ?? "all";
   const active = state.mock.active;
   const bank = bankOf(state, scope === "all" ? "all" : scope);
@@ -217,7 +218,7 @@ export default function Mock() {
 
   // Setup ----------------------------------------------------------------------
   const free = !store.isPro();
-  const used = state.counter.mocks >= 1;
+  const used = counterNow(state.counter, now).mocks >= FREE_MOCKS_PER_MONTH;
   return (
     <Screen>
       <Kicker>TIMED MOCK EXAM</Kicker>
@@ -232,7 +233,7 @@ export default function Mock() {
           <Label>DIFFICULTY</Label>
           <Row wrap>{(["easy", "mixed", "hard"] as MockDifficulty[]).map(d => <Chip key={d} label={d.toUpperCase()} selected={difficulty === d} onPress={() => setDifficulty(d)} />)}</Row>
           <Body>{`${Math.min(length, bank.length)} questions, ${mmss(Math.min(length, bank.length) * SECONDS_PER_QUESTION[difficulty])} on the clock.`}</Body>
-          {free ? <Note tone={used ? "warn" : "info"}>{used ? "You've used your free mock exam. More mock exams are part of CramJam Pro." : "Your first mock exam is free. Unlimited mock exams are part of CramJam Pro."}</Note> : null}
+          {free ? <Note tone={used ? "warn" : "info"}>{used ? "You've used this month's free mock exams. They refill next month, and unlimited mock exams are part of CramJam Pro." : `You get ${FREE_MOCKS_PER_MONTH} free mock exams every month. Unlimited mock exams are part of CramJam Pro.`}</Note> : null}
           <Btn label="START THE CLOCK" onPress={start} />
         </>
       )}

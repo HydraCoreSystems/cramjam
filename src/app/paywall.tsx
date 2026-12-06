@@ -11,10 +11,10 @@ import { useApp } from "../state/AppProvider";
 import { C } from "../theme";
 
 const HEAD: Record<PaywallReason, { title: string; body: string }> = {
-  build: { title: "You've used your free Study Builds", body: "Pro makes new study sets from any notes, all season. Everything you've already built stays free forever." },
+  build: { title: "You've used this month's free Study Builds", body: "Your free Study Builds refill next month. Pro makes new study sets from any notes, all season, and a Finals Boost adds more right now. Everything you've already built stays free forever." },
   "pro-exhausted": { title: "You've used this month's builds", body: "A Finals Boost adds more Study Builds right now, and they never expire. Everything you've already built stays free." },
-  course: { title: "One course is free", body: "Pro adds every class you take. Reading a syllabus never costs anything, and your first course stays yours." },
-  mock: { title: "Your free mock exam is used", body: "Pro gives you as many timed mock exams as you want. Your first report card stays in your history." },
+  course: { title: "Your two free courses are used", body: "Pro adds every class you take. Your two free courses refill when a new month starts. Reading a syllabus never costs anything, and your courses stay yours." },
+  mock: { title: "You've used this month's free mock exams", body: "Your free mock exams refill next month. Pro gives you as many timed mock exams as you want. Your report cards stay in your history." },
   "server-limit": { title: "You've reached an allowance", body: "Your allowance for now is used. Pro raises it, and a Finals Boost adds Study Builds that never expire." },
 };
 const PERKS = ["More Study Builds every month", "Unlimited courses", "Unlimited timed mock exams", "Every learning mode, including Teach Back and Ask My Notes"];

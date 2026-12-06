@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FREE_BUILDS, FREE_COURSES, FREE_MOCKS } from "./counter";
+import { FREE_BUILDS_PER_MONTH, FREE_COURSES, FREE_MOCKS_PER_MONTH } from "./counter";
 import { showTour } from "./selectors";
 import { DEFAULT_SETTINGS, initialState } from "./store";
 import { FREE_NUMBERS, TOUR, helpCards } from "./tourCopy";
@@ -67,16 +67,16 @@ describe("walkthrough and help copy", () => {
     }
   });
   it("holds any free allowance number to counter.ts", () => {
-    expect(FREE_NUMBERS).toEqual({ builds: FREE_BUILDS, courses: FREE_COURSES, mocks: FREE_MOCKS });
-    expect([FREE_BUILDS, FREE_COURSES, FREE_MOCKS]).toEqual([3, 1, 1]);
-    const allowed = new Set(["1", "one", "3", "three", "5", "five", "2", "7"]);
+    expect(FREE_NUMBERS).toEqual({ builds: FREE_BUILDS_PER_MONTH, courses: FREE_COURSES, mocks: FREE_MOCKS_PER_MONTH });
+    expect([FREE_BUILDS_PER_MONTH, FREE_COURSES, FREE_MOCKS_PER_MONTH]).toEqual([5, 2, 2]);
+    const allowed = new Set(["1", "one", "3", "three", "5", "five", "2", "two", "7"]);
     const free = helpCards("ios")[1];
     for (const n of numbersIn([free.title, ...free.paragraphs].join(" "))) expect(allowed.has(n)).toBe(true);
     // Any "N free Study Builds / course / mock" phrase in any copy must use the real number.
     const all = [...TOUR.map(t => t.body), ...helpCards("ios").flatMap(c => c.paragraphs)].join(" ");
     for (const m of all.matchAll(/(\d+|one|two|three|four|five)\s+free\s+(study builds?|courses?|mock)/gi)) {
       const word = m[2].toLowerCase();
-      const want = word.startsWith("study") ? FREE_BUILDS : word.startsWith("course") ? FREE_COURSES : FREE_MOCKS;
+      const want = word.startsWith("study") ? FREE_BUILDS_PER_MONTH : word.startsWith("course") ? FREE_COURSES : FREE_MOCKS_PER_MONTH;
       const got = ({ one: 1, two: 2, three: 3, four: 4, five: 5 } as Record<string, number>)[m[1].toLowerCase()] ?? Number(m[1]);
       expect(got).toBe(want);
     }

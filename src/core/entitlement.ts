@@ -1,4 +1,4 @@
-import { FREE_BUILDS } from "./counter";
+import { FREE_BUILDS_PER_MONTH } from "./counter";
 
 export const PLAN_MONTHLY = "com.gatheringmoss.cramjam.monthly";
 export const PLAN_ANNUAL = "com.gatheringmoss.cramjam.annual";
@@ -27,11 +27,12 @@ export const canSell = (platform: string) => platform === "ios" || (platform ===
 export const ANDROID_ACTIVE_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 
 /**
- * Builds still available. Free: the lifetime free allowance minus builds used.
+ * Builds still available. Free: the monthly free allowance minus free builds used this month.
  * Pro: the monthly allowance minus builds used this month. Boosts stack on top of either.
+ * `used` is always this month's count, so callers pass a counter already normalized to the current month.
  */
 export function monthlyBuildsLeft(used: number, e: Entitlement, now = Date.now()): number {
-  const base = isPro(e, now) ? Math.max(0, PRO_MONTHLY_BUILDS - used) : Math.max(0, FREE_BUILDS - used);
+  const base = isPro(e, now) ? Math.max(0, PRO_MONTHLY_BUILDS - used) : Math.max(0, FREE_BUILDS_PER_MONTH - used);
   return base + Math.max(0, e.boosts);
 }
 

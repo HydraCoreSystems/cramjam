@@ -9,7 +9,8 @@ export class ApiError extends Error {
   }
 }
 
-export interface BuildRequest { fingerprint: string; text: string; courseName: string; examDate: string | null }
+/** `source` is where the app drew the build from: the monthly free allowance, a Pro plan, or a Finals Boost. */
+export interface BuildRequest { fingerprint: string; text: string; courseName: string; examDate: string | null; source?: "free" | "pro" | "boost" }
 export type AskMode = "teachback" | "tutor" | "simpler";
 export interface AskRequest { mode: AskMode; question: string; chunks: string[] }
 export interface AskResponse { answer: string; sourcePointers: SourcePointer[] }
