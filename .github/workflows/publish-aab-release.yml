@@ -1,6 +1,16 @@
 name: Publish AAB Release
 on:
   workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Run id of the Android Build (AAB) run that produced the AAB"
+        required: true
+      version_code:
+        description: "versionCode of that build (names the artifact cramjam-android-N and the file cramjam-N.aab)"
+        required: true
+      target:
+        description: "Commit the build was made from (the tag points here)"
+        required: true
 permissions:
   contents: write
   actions: read
@@ -8,13 +18,30 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - name: Download AAB artifact from run 3
+      - name: Download the AAB artifact
         uses: actions/download-artifact@v4
         with:
-          name: cramjam-android-1
-          run-id: 47347817815
+          name: cramjam-android-${{ inputs.version_code }}
+          run-id: ${{ inputs.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Create release with the AAB
+      - name: Check the verify output and record the file
+        run: |
+          set -euo pipefail
+          F="cramjam-${{ inputs.version_code }}.aab"
+          test -f "$F"
+          grep -q "AAB CHECK: PASS" android-verify.txt
+          echo "file:   $F"
+          echo "bytes:  $(stat -c %s "$F")"
+          echo "sha256: $(sha256sum "$F" | cut -d' ' -f1)"
+          sha256sum "$F" > "$F.sha256"
+      - name: Create the release with the AAB
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create aab-v1 cramjam-1.aab --title "CramJam Android AAB 1.0.0" --notes "Verified AAB from run 3. AAB CHECK PASS." --repo ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          V="${{ inputs.version_code }}"
+          gh release create "aab-v$V" "cramjam-$V.aab" "cramjam-$V.aab.sha256" android-verify.txt \
+            --target "${{ inputs.target }}" \
+            --title "CramJam Android AAB versionCode $V" \
+            --notes "Verified AAB from run ${{ inputs.run_id }}. AAB CHECK: PASS. Free tier refills monthly: 5 Study Builds, 2 courses, 2 mock exams. Not submitted to any store." \
+            --repo ${{ github.repository }}
