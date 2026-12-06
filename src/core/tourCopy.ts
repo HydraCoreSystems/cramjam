@@ -46,7 +46,7 @@ export function helpCards(platform: Platform): HelpCard[] {
       id: "free",
       title: "WHAT'S FREE AND WHAT ISN'T",
       paragraphs: [
-        "Adding a syllabus is always free, and reading it never uses a Study Build. You get five free Study Builds and two free mock exams every month, and they refill when a new month starts. Your first two courses are free too. That is a total, and it does not refill. When a free allowance runs out, the app shows you Pro before anything is charged. Nothing is ever charged without the store asking you first. Bought something on another phone? Tap RESTORE PURCHASES in Settings.",
+        "Adding a syllabus is always free, and reading it never uses a Study Build. You get five free Study Builds, two free courses and two free mock exams every month, and they refill when a new month starts. When a free allowance runs out, the app shows you Pro before anything is charged. Nothing is ever charged without the store asking you first. Bought something on another phone? Tap RESTORE PURCHASES in Settings.",
       ],
     },
     {

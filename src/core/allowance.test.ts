@@ -11,7 +11,7 @@ const DEC = new Date(2026, 11, 3).getTime();
 const c = (month: string, builds: number, courses: number, mocks: number): Counter => ({ month, builds, courses, mocks });
 
 describe("free allowance constants and gates", () => {
-  it("are 5 builds a month, 2 courses in total, 2 mocks a month", () => {
+  it("are 5 builds a month, 2 courses a month, 2 mocks a month", () => {
     expect([FREE_BUILDS_PER_MONTH, FREE_COURSES, FREE_MOCKS_PER_MONTH]).toEqual([5, 2, 2]);
   });
   it("block exactly at the slot values", () => {
@@ -25,17 +25,18 @@ describe("free allowance constants and gates", () => {
   it("never block Pro", () => {
     expect(gate("build", c("2026-11", 99, 99, 99), true, NOV).allowed).toBe(true);
   });
-  it("an earlier month's counter is fresh for builds and mocks, while courses still blocks", () => {
+  it("an earlier month's counter is fresh for builds, courses and mocks", () => {
     const old = c("2026-11", 5, 2, 2);
     expect(gate("build", old, false, DEC).allowed).toBe(true);
     expect(gate("mock", old, false, DEC).allowed).toBe(true);
-    expect(gate("course", old, false, DEC)).toEqual({ allowed: false, reason: "course" });
+    expect(gate("course", old, false, DEC).allowed).toBe(true);
+    expect(gate("course", old, false, NOV)).toEqual({ allowed: false, reason: "course" });
   });
 });
 
 describe("normalizeCounter", () => {
-  it("zeroes builds and mocks in a later month and carries courses", () => {
-    expect(normalizeCounter(c("2026-11", 5, 2, 2), "2026-12")).toEqual(c("2026-12", 0, 2, 0));
+  it("zeroes builds, courses and mocks in a later month", () => {
+    expect(normalizeCounter(c("2026-11", 5, 2, 2), "2026-12")).toEqual(c("2026-12", 0, 0, 0));
   });
   it("leaves the same month alone", () => {
     expect(normalizeCounter(c("2026-12", 3, 1, 1), "2026-12")).toEqual(c("2026-12", 3, 1, 1));
@@ -75,14 +76,14 @@ describe("merging the two copies", () => {
   it("same month: larger per field", () => {
     expect(mergeCounters(c("2026-12", 3, 0, 1), c("2026-12", 1, 2, 0))).toEqual(c("2026-12", 3, 2, 1));
   });
-  it("different months: the newer month wins builds and mocks, courses take the larger", () => {
-    expect(mergeCounters(c("2026-11", 5, 2, 2), c("2026-12", 1, 1, 0))).toEqual(c("2026-12", 1, 2, 0));
-    expect(mergeCounters(c("2026-12", 1, 1, 0), c("2026-11", 5, 2, 2))).toEqual(c("2026-12", 1, 2, 0));
+  it("different months: the newer month wins every count", () => {
+    expect(mergeCounters(c("2026-11", 5, 2, 2), c("2026-12", 1, 1, 0))).toEqual(c("2026-12", 1, 1, 0));
+    expect(mergeCounters(c("2026-12", 1, 1, 0), c("2026-11", 5, 2, 2))).toEqual(c("2026-12", 1, 1, 0));
   });
 });
 
 describe("CounterStore across a month turn", () => {
-  it("normalizes before it adds, and courses keep counting", async () => {
+  it("normalizes before it adds, and courses start over with the month", async () => {
     const chain = new MemKV(); const app = new MemKV();
     let now = NOV;
     const store = new CounterStore(rawKV(chain), rawKV(app), () => now);
@@ -92,7 +93,7 @@ describe("CounterStore across a month turn", () => {
     expect(store.value).toEqual(c("2026-11", 5, 1, 0));
     now = DEC;
     await store.bump("builds");
-    expect(store.value).toEqual(c("2026-12", 1, 1, 0));
+    expect(store.value).toEqual(c("2026-12", 1, 0, 0));
     expect(JSON.parse(app.data.get(COUNTER_KEY)!)).toEqual(store.value);
   });
 });
