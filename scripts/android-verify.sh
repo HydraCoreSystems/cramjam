@@ -41,6 +41,14 @@ if [ -z "$JS" ]; then echo "FAIL: no JS bundle in base/assets"; FAIL=1; else
   if grep -aq "DEV MOCK" "$TMP/js.bin"; then echo "FAIL: dev mock text found in the bundle"; FAIL=1; else echo "dev mock:    absent"; fi
   if grep -aqF "$WANT_GCLIENT" "$TMP/js.bin"; then echo "google sign in: web client ID is in the bundle"; else echo "FAIL: Google web client ID not found in the bundle"; FAIL=1; fi
   if grep -aq "cramjam-server.vercel.app" "$TMP/js.bin"; then echo "server base: present"; else echo "FAIL: SERVER_BASE not found in bundle"; FAIL=1; fi
+  # The allowance numbers the copy states must match the constants in src/core/counter.ts.
+  REPO="$(cd "$(dirname "$0")/.." && pwd)"
+  num() { sed -n "s/^export const $1 = \([0-9][0-9]*\);.*/\1/p" "$REPO/src/core/counter.ts"; }
+  word() { case "$1" in 1) echo one;; 2) echo two;; 3) echo three;; 4) echo four;; 5) echo five;; 6) echo six;; 7) echo seven;; 8) echo eight;; 9) echo nine;; 10) echo ten;; *) echo "$1";; esac; }
+  BW="$(word "$(num FREE_BUILDS_PER_MONTH)")"; MW="$(word "$(num FREE_MOCKS_PER_MONTH)")"; CW="$(word "$(num FREE_COURSES)")"
+  PHRASE="You get $BW free Study Builds and $MW free mock exams every month"
+  if grep -aqF "$PHRASE" "$TMP/js.bin"; then echo "allowance copy: matches constants (builds $BW, mocks $MW, courses $CW)"; else echo "FAIL: allowance copy in the bundle does not match counter.ts ($PHRASE)"; FAIL=1; fi
+  if grep -aqF "Your first $CW courses are free too" "$TMP/js.bin"; then echo "course copy: matches constant"; else echo "FAIL: course copy in the bundle does not match counter.ts"; FAIL=1; fi
   rm -rf "$TMP"
 fi
 

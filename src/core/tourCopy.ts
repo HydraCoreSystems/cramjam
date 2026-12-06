@@ -1,4 +1,4 @@
-import { FREE_BUILDS, FREE_COURSES, FREE_MOCKS } from "./counter";
+import { FREE_BUILDS_PER_MONTH, FREE_COURSES, FREE_MOCKS_PER_MONTH } from "./counter";
 
 /** The walkthrough and the help cards. All of the copy lives here, once, so the tour and the help screen can never drift apart. */
 export type Platform = "ios" | "android" | string;
@@ -24,7 +24,7 @@ export const TOUR: TourScreen[] = [
   {
     title: "YOUR NOTES BECOME THE QUIZ",
     // Provider neutral on purpose: this is Google on Android and Apple on iOS.
-    body: "When you're ready to study, make a Study Build. Drop in your notes, a photo of them, or just a topic. You get a summary, flashcards, and a practice quiz made from your own material. The first time, the app asks you to sign in. That's the only account, and it takes one tap. You get free Study Builds to start, and the app always tells you how many you have left before you spend one.",
+    body: "When you're ready to study, make a Study Build. Drop in your notes, a photo of them, or just a topic. You get a summary, flashcards, and a practice quiz made from your own material. The first time, the app asks you to sign in. That's the only account, and it takes one tap. You get five free Study Builds every month, and the app always tells you how many you have left before you spend one.",
     button: "NEXT",
   },
   {
@@ -46,7 +46,7 @@ export function helpCards(platform: Platform): HelpCard[] {
       id: "free",
       title: "WHAT'S FREE AND WHAT ISN'T",
       paragraphs: [
-        "Adding a syllabus is always free, and reading it never uses a Study Build. Your first course is free. You start with free Study Builds, and your first mock exam is free. When a free allowance runs out, the app shows you Pro before anything is charged. Nothing is ever charged without the store asking you first. Bought something on another phone? Tap RESTORE PURCHASES in Settings.",
+        "Adding a syllabus is always free, and reading it never uses a Study Build. You get five free Study Builds and two free mock exams every month, and they refill when a new month starts. Your first two courses are free too. That is a total, and it does not refill. When a free allowance runs out, the app shows you Pro before anything is charged. Nothing is ever charged without the store asking you first. Bought something on another phone? Tap RESTORE PURCHASES in Settings.",
       ],
     },
     {
@@ -83,4 +83,4 @@ export function helpCards(platform: Platform): HelpCard[] {
 }
 
 /** The free allowance numbers any copy may name. Kept here so a test can hold the copy to counter.ts. */
-export const FREE_NUMBERS = { builds: FREE_BUILDS, courses: FREE_COURSES, mocks: FREE_MOCKS };
+export const FREE_NUMBERS = { builds: FREE_BUILDS_PER_MONTH, courses: FREE_COURSES, mocks: FREE_MOCKS_PER_MONTH };

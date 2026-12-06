@@ -1,4 +1,4 @@
-import { Counter, EMPTY_COUNTER, mergeCounters, readCounter } from "./counter";
+import { Counter, EMPTY_COUNTER, counterNow, mergeCounters, readCounter } from "./counter";
 
 /** One of the two homes for the counter: the Keychain copy or the app storage copy. */
 export interface StringKV {
@@ -24,10 +24,13 @@ export async function saveCounter(keychain: StringKV, app: StringKV, c: Counter)
   return { keychain: k.status === "fulfilled", app: a.status === "fulfilled" };
 }
 
-/** Read at launch: larger value wins per field, then both copies are healed to the merged value. */
-export async function loadCounter(keychain: StringKV, app: StringKV): Promise<Counter> {
+/**
+ * Read at launch: the two copies are merged, normalized to the current month (an old shape counter is stamped
+ * with it, counts carried), and both copies are healed to the result.
+ */
+export async function loadCounter(keychain: StringKV, app: StringKV, now: number = Date.now()): Promise<Counter> {
   const [a, b] = await Promise.all([readCopy(keychain), readCopy(app)]);
-  const merged = mergeCounters(a, b);
+  const merged = counterNow(mergeCounters(a, b), now);
   await saveCounter(keychain, app, merged);
   return merged;
 }
@@ -35,13 +38,15 @@ export async function loadCounter(keychain: StringKV, app: StringKV): Promise<Co
 /** In memory counter that writes through to both copies on every change. */
 export class CounterStore {
   value: Counter = EMPTY_COUNTER;
-  constructor(private keychain: StringKV, private app: StringKV) {}
+  constructor(private keychain: StringKV, private app: StringKV, private now: () => number = Date.now) {}
   async load(): Promise<Counter> {
-    this.value = await loadCounter(this.keychain, this.app);
+    this.value = await loadCounter(this.keychain, this.app, this.now());
     return this.value;
   }
-  async bump(field: keyof Counter): Promise<Counter> {
-    this.value = mergeCounters(this.value, { ...this.value, [field]: this.value[field] + 1 });
+  /** Normalizes to the current month first, so the first use of a new month starts from zero, then adds one. */
+  async bump(field: "builds" | "courses" | "mocks"): Promise<Counter> {
+    const cur = counterNow(this.value, this.now());
+    this.value = { ...cur, [field]: cur[field] + 1 };
     await saveCounter(this.keychain, this.app, this.value);
     return this.value;
   }

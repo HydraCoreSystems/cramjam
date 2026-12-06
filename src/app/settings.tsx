@@ -15,7 +15,7 @@ export default function Settings() {
   const { store, state, now } = useApp();
   const a = allowanceView(state, now);
   const confirmDelete = () =>
-    Alert.alert("Delete everything on this device?", "Your classes, study sets, cards, answers, mistakes, plans and sign in are removed from this device. Your purchases and your free Study Build count stay, so deleting can't lose what you paid for or reset what was used.", [
+    Alert.alert("Delete everything on this device?", "Your classes, study sets, cards, answers, mistakes, plans and sign in are removed from this device. Your purchases and your free allowance counts stay, so deleting can't lose what you paid for or reset what was used this month.", [
       { text: "Cancel", style: "cancel" },
       { text: "Delete everything", style: "destructive", onPress: async () => { await store.deleteEverything(); router.replace("/"); } },
     ]);

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+const NOV = new Date(2026, 10, 8).getTime();
 import { COUNTER_KEY, loadCounter, saveCounter } from "./counterStore";
 import { ApiError } from "./api";
 import { BOOST_TEN, PLAN_ANNUAL, PLAN_MONTHLY, PRO_MONTHLY_BUILDS, monthlyBuildsLeft } from "./entitlement";
@@ -13,17 +14,17 @@ describe("counter persistence used by the state layer", () => {
     const chain = new MemKV(); const app = new MemKV();
     chain.data.set(COUNTER_KEY, JSON.stringify({ builds: 3, courses: 0, mocks: 1 }));
     app.data.set(COUNTER_KEY, JSON.stringify({ builds: 1, courses: 1, mocks: 0 }));
-    const merged = await loadCounter(rawKV(chain), rawKV(app));
-    expect(merged).toEqual({ builds: 3, courses: 1, mocks: 1 });
+    const merged = await loadCounter(rawKV(chain), rawKV(app), NOV);
+    expect(merged).toEqual({ month: "2026-11", builds: 3, courses: 1, mocks: 1 });
     expect(JSON.parse(chain.data.get(COUNTER_KEY)!)).toEqual(merged);
     expect(JSON.parse(app.data.get(COUNTER_KEY)!)).toEqual(merged);
   });
 
   it("survives losing one copy, as after clearing app storage", async () => {
     const chain = new MemKV(); const app = new MemKV();
-    await saveCounter(rawKV(chain), rawKV(app), { builds: 2, courses: 1, mocks: 0 });
+    await saveCounter(rawKV(chain), rawKV(app), { month: "2026-11", builds: 2, courses: 1, mocks: 0 });
     const fresh = new MemKV();
-    expect(await loadCounter(rawKV(chain), rawKV(fresh))).toEqual({ builds: 2, courses: 1, mocks: 0 });
+    expect(await loadCounter(rawKV(chain), rawKV(fresh), NOV)).toEqual({ month: "2026-11", builds: 2, courses: 1, mocks: 0 });
   });
 
   it("reads at launch and writes on every change through the real store", async () => {
@@ -61,31 +62,34 @@ describe("counter persistence used by the state layer", () => {
 });
 
 describe("the paywall gate inside the wired state layer", () => {
-  it("opens on the fourth build and not before", async () => {
+  it("opens on the sixth build in a month and not before", async () => {
     const h = harness();
     await h.store.init();
-    for (let i = 1; i <= 3; i++) expect((await h.store.runBuild({ text: material(`n${i}`), courseId: null })).status).toBe("ok");
-    expect(h.buildCalls).toHaveLength(3);
-    const fourth = await h.store.runBuild({ text: material("n4"), courseId: null });
-    expect(fourth).toEqual({ status: "paywall", reason: "build" });
-    expect(h.buildCalls).toHaveLength(3); // no call, nothing spent
-    expect(h.store.getState().counter.builds).toBe(3);
+    for (let i = 1; i <= 5; i++) expect((await h.store.runBuild({ text: material(`n${i}`), courseId: null })).status).toBe("ok");
+    expect(h.buildCalls).toHaveLength(5);
+    const sixth = await h.store.runBuild({ text: material("n6"), courseId: null });
+    expect(sixth).toEqual({ status: "paywall", reason: "build" });
+    expect(h.buildCalls).toHaveLength(5); // no call, nothing spent
+    expect(h.store.getState().counter.builds).toBe(5);
   });
 
-  it("opens on the second course and not on the first", async () => {
+  it("opens on the third course and not on the first two", async () => {
     const h = harness();
     await h.store.init();
     expect((await h.store.confirmCourse(draftOf("BIO 201"))).ok).toBe(true);
-    const second = await h.store.confirmCourse(draftOf("CHEM 101"));
-    expect(second).toEqual({ ok: false, reason: "paywall" });
-    expect(h.store.getState().courses).toHaveLength(1);
+    expect((await h.store.confirmCourse(draftOf("CHEM 101"))).ok).toBe(true);
+    const third = await h.store.confirmCourse(draftOf("HIST 110"));
+    expect(third).toEqual({ ok: false, reason: "paywall" });
+    expect(h.store.getState().courses).toHaveLength(2);
   });
 
-  it("opens on the second mock exam and not on the first", async () => {
+  it("opens on the third mock exam in a month and not on the first two", async () => {
     const h = harness();
     await h.store.init();
     await h.store.runBuild({ text: material("mock"), courseId: null });
     const bank = Object.values(h.store.getState().builds).flatMap(b => b.questions);
+    expect((await h.store.startMock(bank, null, 10, "mixed")).ok).toBe(true);
+    h.store.finishMock(bank);
     expect((await h.store.startMock(bank, null, 10, "mixed")).ok).toBe(true);
     h.store.finishMock(bank);
     expect(await h.store.startMock(bank, null, 10, "mixed")).toEqual({ ok: false, reason: "paywall" });
@@ -153,7 +157,7 @@ describe("sign in, honest failures, and spending only on success", () => {
     const c = await h.store.confirmCourse(draftOf("BIO 201"));
     if (!c.ok) throw new Error("course");
     await h.store.runBuild({ text: material("body"), courseId: c.course.id });
-    expect(Object.keys(h.buildCalls[0]).sort()).toEqual(["courseName", "examDate", "fingerprint", "text"]);
+    expect(Object.keys(h.buildCalls[0]).sort()).toEqual(["courseName", "examDate", "fingerprint", "source", "text"]);
     expect(h.buildCalls[0].courseName).toBe("BIO 201");
     expect(h.buildCalls[0].examDate).toBe("2026-12-10");
     expect(h.buildCalls[0].fingerprint).toMatch(/^[0-9a-f]{64}$/);
@@ -167,12 +171,12 @@ describe("purchases become entitlement and the Pro allowance counts down", () =>
   it("an annual purchase makes the student Pro and lifts the gate", async () => {
     const h = harness();
     await h.store.init();
-    for (let i = 1; i <= 3; i++) await h.store.runBuild({ text: material(`p${i}`), courseId: null });
-    expect((await h.store.runBuild({ text: material("p4"), courseId: null })).status).toBe("paywall");
+    for (let i = 1; i <= 5; i++) await h.store.runBuild({ text: material(`p${i}`), courseId: null });
+    expect((await h.store.runBuild({ text: material("p6"), courseId: null })).status).toBe("paywall");
     const out = await h.store.recordPurchase({ productId: PLAN_ANNUAL, transactionId: "t1", expirationDateIOS: future() });
     expect(out.kind).toBe("subscription");
     expect(h.store.isPro()).toBe(true);
-    expect((await h.store.runBuild({ text: material("p4"), courseId: null })).status).toBe("ok");
+    expect((await h.store.runBuild({ text: material("p6"), courseId: null })).status).toBe("ok");
   });
 
   it("the Pro allowance counts down as builds are spent, and the entitlement survives relaunch", async () => {
@@ -258,7 +262,7 @@ describe("startup fails soft", () => {
     expect(s.ready).toBe(true);
     expect(s.user).toBeNull();
     expect(s.courses).toEqual([]);
-    expect(s.counter).toEqual({ builds: 0, courses: 0, mocks: 0 });
+    expect(s.counter).toMatchObject({ builds: 0, courses: 0, mocks: 0 });
   });
 });
 
