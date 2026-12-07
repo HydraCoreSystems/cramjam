@@ -13,7 +13,7 @@ export const TOUR: TourScreen[] = [
   },
   {
     title: "START WITH YOUR SYLLABUS",
-    body: "Tap ADD A SYLLABUS on the home screen and pick the file your professor gave you. A Word file works. So does a photo of the pages, or pasting the text in. Reading your syllabus is always free, and it never uses up a Study Build.",
+    body: "Tap ADD A SYLLABUS on the home screen and pick the file your professor gave you. A PDF works. So does a Word file, a photo of the pages, or pasting the text in. Reading your syllabus is always free, and it never uses up a Study Build.",
     button: "NEXT",
   },
   {
@@ -24,7 +24,7 @@ export const TOUR: TourScreen[] = [
   {
     title: "YOUR NOTES BECOME THE QUIZ",
     // Provider neutral on purpose: this is Google on Android and Apple on iOS.
-    body: "When you're ready to study, make a Study Build. Drop in your notes, a photo of them, or just a topic. You get a summary, flashcards, and a practice quiz made from your own material. The first time, the app asks you to sign in. That's the only account, and it takes one tap. You get five free Study Builds every month, and the app always tells you how many you have left before you spend one.",
+    body: "When you're ready to study, make a Study Build. Drop in your notes, a photo of them, a PDF, your slides, a recording of a lecture, or just a topic. You get a summary, flashcards, and a practice quiz made from your own material. The first time, the app asks you to sign in. That's the only account, and it takes one tap. You get five free Study Builds every month, and the app always tells you how many you have left before you spend one.",
     button: "NEXT",
   },
   {
@@ -53,15 +53,15 @@ export function helpCards(platform: Platform): HelpCard[] {
       id: "files",
       title: "FILES THAT WORK",
       paragraphs: [
-        "Word files (.docx), plain text files, and photos of pages all work. If your syllabus is a PDF, CramJam can't read the file itself yet. Photograph the pages, or open the PDF, copy the text, and paste it in. Old Word files ending in .doc won't open. Save a copy as .docx and try again.",
+        "PDFs, PowerPoint decks (.pptx), Word files (.docx), plain text files, and photos of pages all work. Lecture recordings work too: record one in the app, or pick an audio file (mp3, m4a, wav, mp4, or webm). Google Slides can't be opened from a link. In Google Slides, export the deck as a PDF or PPTX, then pick that file here. If a PDF is only pictures of pages, there is no text in it to read, so photograph the pages or paste the text instead. Old Word files ending in .doc, old PowerPoint files ending in .ppt, and Keynote files won't open. Export as PDF or PPTX, or paste the text.",
       ],
-      note: "Text that came from a file can't be typed over, so you can't change your professor's syllabus by accident. Tap REMOVE THIS FILE, PASTE INSTEAD if you picked the wrong one. You can still fix every date and name on the check screen.",
+      note: "PDFs, slide decks, and recordings are sent to CramJam's server so the text can be read out of them, then thrown away. Nothing is kept. Text that came from a file can't be typed over, so you can't change your professor's syllabus by accident. Tap REMOVE THIS FILE, PASTE INSTEAD if you picked the wrong one. You can still fix every date and name on the check screen.",
     },
     {
       id: "grayed",
       title: "WHEN A FILE LOOKS GRAYED OUT",
       paragraphs: [
-        "In the file picker, a grayed out file means CramJam can't take that kind of file, so your phone won't let you pick it. It doesn't mean your file is broken. Pick the Word copy if there is one, photograph the pages, or paste the text instead.",
+        "In the file picker, a grayed out file means CramJam can't take that kind of file, so your phone won't let you pick it. It doesn't mean your file is broken. Pick the PDF or Word copy if there is one, photograph the pages, or paste the text instead.",
       ],
     },
     {

@@ -17,8 +17,8 @@
       "package": "com.gatheringmoss.cramjam",
       "versionCode": 2,
       "blockedPermissions": [
-        "android.permission.RECORD_AUDIO",
-        "android.permission.SYSTEM_ALERT_WINDOW"
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
       ]
     },
     "plugins": [
@@ -31,11 +31,20 @@
         {
           "cameraPermission": "CramJam uses the camera to photograph your notes and syllabus. The text is read on your device and only the text is sent.",
           "photosPermission": "CramJam reads photos you choose, such as notes or a syllabus. The text is read on your device and only the text is sent.",
-          "microphonePermission": false
+          "microphonePermission": "CramJam uses the microphone only when you tap RECORD A LECTURE. The recording is sent to CramJam's server to be turned into text, then thrown away."
         }
       ],
       "expo-iap",
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "CramJam uses the microphone only when you tap RECORD A LECTURE. The recording is sent to CramJam's server to be turned into text, then thrown away.",
+          "recordAudioAndroid": true,
+          "enableBackgroundRecording": false,
+          "enableBackgroundPlayback": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
