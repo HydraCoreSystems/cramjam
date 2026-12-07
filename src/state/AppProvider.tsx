@@ -43,7 +43,9 @@ export function AppProvider({ children }: PropsWithChildren) {
         off = listenForPurchases(p => store.recordPurchase(p), () => undefined);
         // Refresh Pro from the store at launch. If the store is unreachable the saved entitlement
         // keeps working until its own end date.
-        await store.recordActiveSubscriptions(await activeSubscriptions());
+        const subs = await activeSubscriptions();
+        await store.recordActiveSubscriptions(subs);
+        await store.verifyActiveSubscriptions(subs, Platform.OS);
       } catch { /* store unavailable or offline */ }
     })();
     return () => { off(); };

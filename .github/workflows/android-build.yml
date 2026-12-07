@@ -113,6 +113,30 @@ jobs:
           NODE_ENV: production
         run: ./gradlew bundleRelease --no-daemon --no-build-cache -I "$RUNNER_TEMP/signing.init.gradle"
 
+      - name: Build the sideload APK from the same tree (same signing, same versionCode)
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          NODE_ENV: production
+        run: ./gradlew assembleRelease --no-daemon --no-build-cache -I "$RUNNER_TEMP/signing.init.gradle"
+
+      - name: Check the APK (signature, package, versionCode) and name it
+        run: |
+          set -euo pipefail
+          APK="$(ls android/app/build/outputs/apk/release/*.apk | head -n 1)"
+          cp "$APK" "$RUNNER_TEMP/finale-${{ inputs.version_code }}.apk"
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          {
+            echo "APK CHECK"
+            "$BT/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/finale-${{ inputs.version_code }}.apk" | grep -E "^Verifies|Verified using|Signer #1 certificate (DN|SHA-256)"
+            "$BT/aapt2" dump badging "$RUNNER_TEMP/finale-${{ inputs.version_code }}.apk" | grep -E "^package:"
+            sha256sum "$RUNNER_TEMP/finale-${{ inputs.version_code }}.apk"
+            stat -c "bytes: %s" "$RUNNER_TEMP/finale-${{ inputs.version_code }}.apk"
+          } 2>&1 | tee "$RUNNER_TEMP/apk-verify.txt"
+          grep -q "name='$PACKAGE' versionCode='${{ inputs.version_code }}'" "$RUNNER_TEMP/apk-verify.txt" || { echo "::error::APK package or versionCode does not match"; exit 1; }
+
       - name: Locate the AAB
         run: |
           set -euo pipefail
@@ -137,6 +161,17 @@ jobs:
           path: |
             ${{ runner.temp }}/cramjam-${{ inputs.version_code }}.aab
             ${{ runner.temp }}/android-verify.txt
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Keep the sideload APK (separate artifact, not for any store)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: finale-apk-${{ inputs.version_code }}
+          path: |
+            ${{ runner.temp }}/finale-${{ inputs.version_code }}.apk
+            ${{ runner.temp }}/apk-verify.txt
           if-no-files-found: ignore
           retention-days: 30
 

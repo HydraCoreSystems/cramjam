@@ -28,7 +28,7 @@ export default function Settings() {
       } },
     ]);
   const doRestore = async () => {
-    try { await store.recordActiveSubscriptions(await restore()); Alert.alert("Restore finished", "Your purchases were checked with " + storeName() + "."); }
+    try { const subs = await restore(); await store.recordActiveSubscriptions(subs); await store.verifyActiveSubscriptions(subs, Platform.OS); Alert.alert("Restore finished", "Your purchases were checked with " + storeName() + "."); }
     catch { Alert.alert("Could not restore", "Can't reach " + storeName() + " right now. Try again in a moment."); }
   };
   return (

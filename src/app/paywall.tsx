@@ -65,6 +65,7 @@ export default function Paywall() {
     try {
       const subs = await restore();
       await store.recordActiveSubscriptions(subs);
+      await store.verifyActiveSubscriptions(subs, Platform.OS);
       setMsg(subs.some(s => s.isActive !== false) ? "Restored." : "No active subscription was found for this " + accountName() + ".");
     } catch { setMsg("Can't reach " + storeName() + ", so nothing could be restored. Try again in a moment."); }
     setPending(null);
