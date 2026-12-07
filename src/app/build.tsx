@@ -1,6 +1,5 @@
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
-import { Text } from "react-native";
 import { Card } from "../components/Card";
 import { openPaywall } from "../components/Paywall";
 import { SignIn } from "../components/SignIn";
@@ -8,7 +7,8 @@ import { Body, Btn, Chip, Field, H1, Kicker, Label, Note, Row, Screen } from "..
 import { guessCourseForText } from "../core/intakeMatch";
 import { MAX_BUILD_CHARS, MIN_BUILD_CHARS, capText } from "../core/limits";
 import { allowanceView } from "../core/selectors";
-import { fromFile, fromPhoto } from "../services/intake";
+import { LectureRecorder } from "../components/LectureRecorder";
+import { fromAudioFile, fromFile, fromPhoto, transcribeFile } from "../services/intake";
 import { useApp } from "../state/AppProvider";
 import { C } from "../theme";
 
@@ -21,6 +21,8 @@ export default function Build() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: "bad" | "warn" | "info"; text: string } | null>(null);
   const [needSignIn, setNeedSignIn] = useState(false);
+  const [busyAudio, setBusyAudio] = useState(false);
+  const tier: "free" | "pro" = store.isPro() ? "pro" : "free";
 
   const topicOnly = text.trim().length === 0 && topic.trim().length > 1;
   const material = topicOnly ? `Topic: ${topic.trim()}` : text;
@@ -77,8 +79,20 @@ export default function Build() {
       <Card title="ADD YOUR MATERIAL" accent={C.yellow}>
         <Btn label="PHOTO OF NOTES" onPress={async () => take(await fromPhoto("camera"))} />
         <Btn kind="violet" label="PHOTOS FROM LIBRARY" onPress={async () => take(await fromPhoto("library"))} />
-        <Btn kind="ghost" label="TEXT FILE OR SCREENSHOT" onPress={async () => take(await fromFile())} />
-        <Body>Text is read on your device. Only the text is sent, never the photo.</Body>
+        <Btn kind="ghost" label="PDF, SLIDES, TEXT FILE OR SCREENSHOT" onPress={async () => take(await fromFile())} />
+        <Body>Photos, screenshots, text files and Word files are read on your device. Only the text is sent, never the photo. PDFs and PowerPoint (.pptx) files are sent to CramJam's server so the text can be read out of them, then thrown away. Using Google Slides? Export it as a PDF or PPTX, then pick that file here.</Body>
+      </Card>
+      <Card title="A LECTURE RECORDING">
+        <LectureRecorder
+          onProblem={text => setMsg({ tone: "warn", text })}
+          onDone={async rec => {
+            setBusyAudio(true);
+            take(await transcribeFile({ uri: rec.uri, name: "lecture.m4a" }, rec.seconds, tier));
+            setBusyAudio(false);
+          }}
+        />
+        <Btn kind="ghost" label="PICK AN AUDIO FILE" busy={busyAudio} onPress={async () => { setBusyAudio(true); take(await fromAudioFile(tier)); setBusyAudio(false); }} />
+        <Body>A recording is sent to CramJam's server to be turned into text, then thrown away. Only the text stays. Transcribing never uses a Study Build, and it can take a minute or two. mp3, m4a, wav, mp4 and webm files work, up to 60 minutes or 25 MB each.</Body>
       </Card>
       <Card title="PASTE TEXT">
         <Field multiline value={text} onChangeText={t => { setText(t); setLabel(""); }} placeholder="Paste your notes or slide text" style={{ minHeight: 160 }} />
@@ -88,11 +102,8 @@ export default function Build() {
         <Field value={topic} onChangeText={setTopic} placeholder="Example: the Krebs cycle" />
         {topicOnly ? <Note tone="warn">With a topic and no material, the set comes from general knowledge, not from your class. Add your notes for questions that match your exam.</Note> : null}
       </Card>
-      <Card title="COMING LATER">
-        <Text style={{ color: C.lavender, lineHeight: 21 }}>PDF and slide files need a reader CramJam does not have yet. Photograph the pages or paste the text. Lecture audio recording is not in this version.</Text>
-      </Card>
 
-      <Note tone="info" title="WHERE YOUR MATERIAL GOES">To make your study set, the text of your material is sent to CramJam's AI service. It is processed for that request and not kept on our server afterward.</Note>
+      <Note tone="info" title="WHERE YOUR MATERIAL GOES">To make your study set, the text of your material is sent to CramJam's AI service. It is processed for that request and not kept on our server afterward. Files you pick for reading and audio you record or pick for transcription are sent to CramJam's server for that one job and are not kept.</Note>
       {capped.truncated ? <Note tone="warn">Your material is {capped.originalLength.toLocaleString()} characters. CramJam uses the first {capped.text.length.toLocaleString()}. Split the rest into a second build.</Note> : null}
       {msg ? <Note tone={msg.tone} title={msg.tone === "bad" ? "NOTHING WAS SPENT" : undefined}>{msg.text}</Note> : null}
       {needSignIn ? <SignIn onDone={go} /> : null}

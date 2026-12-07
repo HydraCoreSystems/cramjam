@@ -34,7 +34,7 @@ export default function CoursePage() {
     store.updateCourseItems(course.id, items.filter(i => i.label.trim()));
     setEditing(false);
   };
-  const del = () => Alert.alert(`Remove ${course.name}?`, "Its study sets stay on your device as standalone decks. Your free course count does not go back down.", [
+  const del = () => Alert.alert(`Remove ${course.name}?`, "Its study sets stay on your device as standalone decks. Removing it does not give the free course back this month. The free courses refill when a new month starts.", [
     { text: "Cancel", style: "cancel" },
     { text: "Remove", style: "destructive", onPress: () => { store.deleteCourse(course.id); router.replace("/"); } },
   ]);

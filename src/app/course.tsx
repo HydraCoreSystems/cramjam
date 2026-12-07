@@ -97,7 +97,7 @@ export default function Course() {
         <Btn label="CHOOSE A FILE" onPress={async () => take(await fromFile())} />
         <Btn kind="violet" label="TAKE A PHOTO" onPress={async () => take(await fromPhoto("camera"))} />
         <Btn kind="ghost" label="PHOTOS FROM YOUR LIBRARY" onPress={async () => take(await fromPhoto("library"))} />
-        <Body>Text files and photos are read on your device. For a PDF, take a photo of the pages or paste the text below.</Body>
+        <Body>Text files, Word files and photos are read on your device. A PDF or PowerPoint (.pptx) file is sent to CramJam's server so the text can be read out of it, then thrown away. Reading a syllabus never uses a Study Build. Using Google Slides? Export it as a PDF or PPTX first.</Body>
       </Card>
       {message ? <Note tone="warn">{message}</Note> : null}
       <Card title="OR PASTE THE TEXT">

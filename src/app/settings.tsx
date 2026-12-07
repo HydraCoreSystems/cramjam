@@ -57,7 +57,7 @@ export default function Settings() {
       <Body>Exam, quiz and due date reminders are set from your syllabus. All reminders are local notifications on this device. There is no push server.</Body>
 
       <Label>PRIVACY</Label>
-      <Note tone="info">Your material is sent to CramJam's AI service only to make your study material, find your syllabus dates, or answer a tutor or Teach Back request. It is processed for that request and not kept on our server afterward. Purchases run through {Platform.OS === "android" ? "Google Play" : "Apple"}. There are no advertising trackers and your data is never sold. Everything you build is stored on this device.</Note>
+      <Note tone="info">Your material is sent to CramJam's AI service only to make your study material, find your syllabus dates, or answer a tutor or Teach Back request. Files you pick for reading (PDFs and PowerPoint decks) and audio you record or pick for transcription are sent to CramJam's server for that one job. Everything is processed for that request and not kept on our server afterward. Purchases run through {Platform.OS === "android" ? "Google Play" : "Apple"}. There are no advertising trackers and your data is never sold. Everything you build is stored on this device.</Note>
       <Row wrap>
         <Btn small kind="ghost" label="PRIVACY POLICY" onPress={() => void Linking.openURL(PRIVACY_URL)} />
         <Btn small kind="ghost" label="TERMS" onPress={() => void Linking.openURL(TERMS_URL)} />

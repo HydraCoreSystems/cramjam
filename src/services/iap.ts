@@ -79,7 +79,11 @@ export function listenForPurchases(record: (p: PurchaseLike) => Promise<{ kind: 
   const a = iap().purchaseUpdatedListener(async (purchase: Purchase) => {
     try {
       const out = await record(purchase as unknown as PurchaseLike);
-      if (out.kind === "ignored" && ((PRODUCT_IS_OURS as readonly string[]).includes(purchase.productId))) return;
+      // An ignored purchase (an expired subscription, an unknown product, a boost with no id) is finished too. Left
+      // open, the store hands it back on every launch forever, and on Google Play an unacknowledged purchase is
+      // refunded after three days. Only a purchase the store still marks pending is left alone: it is not complete,
+      // and the store sends it again when it is.
+      if (out.kind === "ignored" && isPending(purchase)) return;
       await iap().finishTransaction({ purchase, isConsumable: purchase.productId === BOOST_TEN });
     } catch {
       onError("The purchase could not be recorded. You have not been charged twice; try Restore.", false);
@@ -88,4 +92,8 @@ export function listenForPurchases(record: (p: PurchaseLike) => Promise<{ kind: 
   const b = iap().purchaseErrorListener(err => onError(err.message, err.code === "user-cancelled"));
   return () => { a.remove(); b.remove(); };
 }
-const PRODUCT_IS_OURS = [PLAN_ANNUAL, PLAN_MONTHLY, BOOST_TEN] as const;
+/** Google Play marks a purchase still waiting on payment as pending. Those cannot be finished yet. */
+function isPending(purchase: Purchase): boolean {
+  const state = (purchase as unknown as { purchaseState?: string | null }).purchaseState;
+  return state === "pending";
+}

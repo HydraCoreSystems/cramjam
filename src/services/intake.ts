@@ -3,8 +3,17 @@ import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
 import { extractDocxText } from "../core/docx";
 import { extractTextFromImage, isSupported as ocrSupported } from "expo-text-extractor";
+import { createAudioPlayer } from "expo-audio";
+import { FileSource, IntakeResult, audioContentType, docKindOf, isLegacySlides, legacySlidesMessage, readDocumentRemote, transcribeRemote } from "../core/intakeRemote";
+import { makeApi } from "./apiFactory";
 
-export type IntakeResult = { ok: true; text: string; label: string } | { ok: false; message: string; cancelled?: boolean };
+export type { IntakeResult };
+
+/** A picked file as the shared intake code sees it. Bytes are read only when the upload happens. */
+const asSource = (a: { uri: string; name?: string | null; size?: number | null }): FileSource => {
+  const file = new File(a.uri);
+  return { name: a.name ?? "file", size: a.size ?? file.size ?? 0, read: () => file.bytes() };
+};
 
 const stripHtml = (s: string) =>
   s.replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ").replace(/<br\s*\/?>|<\/(p|div|li|tr|h\d)>/gi, "\n").replace(/<[^>]+>/g, " ")
@@ -40,13 +49,14 @@ export async function fromPhoto(source: "camera" | "library"): Promise<IntakeRes
 
 /**
  * Picks a file and reads its text on the device. Plain text, Markdown, HTML and CSV are read
- * directly, .docx is unzipped and read in JS, and photos or screenshots go through on device text recognition. PDF, legacy .doc and slide
- * files need a native reader this build does not include, so the student is told plainly.
+ * directly, .docx is unzipped and read in JS, and photos or screenshots go through on device text recognition. PDFs and .pptx
+ * decks are uploaded by signed address and read on the server. Legacy .doc, .ppt, Keynote and Pages files are refused plainly.
  */
 export const DOC_MIME = "application/msword";
 export const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 /** "application/*" resolves to nothing in expo-document-picker's iOS code, so Word types are listed explicitly. */
-export const FILE_PICKER_TYPES = ["text/*", "application/pdf", "image/*", DOC_MIME, DOCX_MIME, "application/*"];
+export const PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+export const FILE_PICKER_TYPES = ["text/*", "application/pdf", "image/*", DOC_MIME, DOCX_MIME, PPTX_MIME, "application/*"];
 
 export async function fromFile(): Promise<IntakeResult> {
   const res = await DocumentPicker.getDocumentAsync({ type: FILE_PICKER_TYPES, copyToCacheDirectory: true, multiple: false });
@@ -56,9 +66,10 @@ export async function fromFile(): Promise<IntakeResult> {
   const mime = a.mimeType ?? "";
   const lower = name.toLowerCase();
   if (mime.startsWith("image/")) return ocr([a.uri]);
-  if (mime === "application/pdf" || lower.endsWith(".pdf")) {
-    return { ok: false, message: `${name} is a PDF. CramJam can't read text out of PDFs on the device yet. Take a photo or screenshot of the pages, or open the PDF, copy the text, and paste it here.` };
-  }
+  // PDFs and slide decks are read on the server (the file is sent for reading and not kept).
+  const docKind = docKindOf(name, mime);
+  if (docKind) return readDocumentRemote(makeApi(), asSource({ uri: a.uri, name, size: a.size }), docKind);
+  if (isLegacySlides(name, mime)) return { ok: false, message: legacySlidesMessage(name) };
   if (mime === DOCX_MIME || lower.endsWith(".docx")) {
     try {
       const text = await extractDocxText(await new File(a.uri).bytes());
@@ -68,7 +79,7 @@ export async function fromFile(): Promise<IntakeResult> {
       return { ok: false, message: `${name} could not be read as a Word document. Save a copy as a .docx or text file, take a photo of the pages, or paste the text here.` };
     }
   }
-  if (mime === DOC_MIME || /\.(doc|pptx?|key|pages|rtf)$/.test(lower)) {
+  if (mime === DOC_MIME || /\.(doc|pages|rtf)$/.test(lower)) {
     return { ok: false, message: `${name} needs a reader CramJam doesn't have yet. Save a copy as a .docx or text file, take a photo of the pages, or paste the text here.` };
   }
   try {
@@ -79,6 +90,39 @@ export async function fromFile(): Promise<IntakeResult> {
   } catch {
     return { ok: false, message: `${name} could not be read as text.` };
   }
+}
+
+/** Audio file extensions the picker is offered. */
+export const AUDIO_PICKER_TYPES = ["audio/*", "video/mp4", "video/webm", "application/octet-stream"];
+
+/** How long an audio file is, in seconds, read by loading it in a player. 0 when it cannot be told. */
+export async function audioSeconds(uri: string): Promise<number> {
+  const player = createAudioPlayer({ uri });
+  try {
+    for (let i = 0; i < 40; i++) {
+      if (player.duration > 0) return player.duration;
+      await new Promise(r => setTimeout(r, 150));
+    }
+    return 0;
+  } finally {
+    player.remove();
+  }
+}
+
+/** Transcribes a recording made in the app or a file already on the phone. */
+export async function transcribeFile(a: { uri: string; name: string; size?: number | null }, seconds: number, tier: "free" | "pro"): Promise<IntakeResult> {
+  return transcribeRemote(makeApi(), asSource(a), seconds, tier);
+}
+
+/** Picks an existing audio file and transcribes it. Only the intake flow calls this. */
+export async function fromAudioFile(tier: "free" | "pro"): Promise<IntakeResult> {
+  const res = await DocumentPicker.getDocumentAsync({ type: AUDIO_PICKER_TYPES, copyToCacheDirectory: true, multiple: false });
+  if (res.canceled || !res.assets?.[0]) return { ok: false, message: "", cancelled: true };
+  const a = res.assets[0];
+  const name = a.name ?? "recording";
+  if (!audioContentType(name)) return { ok: false, message: `${name} is an audio format CramJam can't read. Use an mp3, m4a, wav, mp4, or webm file.` };
+  const seconds = await audioSeconds(a.uri).catch(() => 0);
+  return transcribeFile({ uri: a.uri, name, size: a.size }, seconds, tier);
 }
 
 /** A deck file picked from Files, read as text. */

@@ -1,12 +1,14 @@
 import JSZip from "jszip";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ opts: undefined as any, asset: { uri: "file:///x", name: "", mimeType: "" }, bytes: new Uint8Array() as Uint8Array }));
+const state = vi.hoisted(() => ({ api: {} as any, opts: undefined as any, asset: { uri: "file:///x", name: "", mimeType: "" }, bytes: new Uint8Array() as Uint8Array }));
 vi.mock("expo-document-picker", () => ({ getDocumentAsync: async (o: any) => { state.opts = o; return ({ canceled: false, assets: [state.asset] }); } }));
 vi.mock("expo-image-picker", () => ({}));
+vi.mock("expo-audio", () => ({ createAudioPlayer: () => ({ duration: 90, remove() {} }) }));
+vi.mock("./apiFactory", () => ({ makeApi: () => state.api }));
 vi.mock("expo-text-extractor", () => ({ extractTextFromImage: async () => [], isSupported: false }));
 vi.mock("expo-file-system", () => ({
-  File: class { async bytes() { return state.bytes; } async text() { return "plain text"; } },
+  File: class { size = 1234; async bytes() { return state.bytes; } async text() { return "plain text"; } },
 }));
 
 import { extractDocxText } from "../core/docx";
@@ -87,10 +89,48 @@ describe("fromFile Word handling", () => {
     expect(r.ok === false && r.message).toContain("bad.docx");
   });
 
-  it.each(["syllabus.doc", "deck.pptx", "a.key", "a.pages", "a.rtf"])("still rejects %s with the reader message", async name => {
+  it.each(["syllabus.doc", "a.pages", "a.rtf"])("still rejects %s with the reader message", async name => {
     state.asset.name = name;
     const r = await fromFile();
     expect(r.ok).toBe(false);
     expect(r.ok === false && r.message).toContain("needs a reader CramJam doesn't have yet");
+  });
+});
+
+describe("fromFile PDF and slide routing", () => {
+  const calls: string[] = [];
+  beforeEach(() => {
+    calls.length = 0;
+    state.asset = { uri: "file:///x", name: "", mimeType: "" };
+    state.bytes = new Uint8Array([1, 2, 3]);
+    state.api = {
+      requestUpload: async (r: any) => { calls.push(`upload:${r.kind}:${r.filename}`); return { uploadUrl: "https://blob.test/put", pathname: "up/a/b.pdf" }; },
+      putUpload: async () => { calls.push("put"); },
+      extract: async () => { calls.push("extract"); return { text: "Chapter one text", kind: "pdf", units: 12 }; },
+    };
+  });
+
+  it("sends a PDF through upload, put and extract, and labels it with the file name and page count", async () => {
+    state.asset.name = "bio.pdf";
+    expect(await fromFile()).toEqual({ ok: true, text: "Chapter one text", label: "bio.pdf, 12 pages" });
+    expect(calls).toEqual(["upload:document:bio.pdf", "put", "extract"]);
+  });
+
+  it("routes a PPTX the same way, by mime type when the name has no extension", async () => {
+    state.asset.name = "slides";
+    state.asset.mimeType = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+    state.api.extract = async () => ({ text: "Slide 1\nCells", kind: "pptx", units: 1 });
+    expect(await fromFile()).toEqual({ ok: true, text: "Slide 1\nCells", label: "slides, 1 slide" });
+  });
+
+  it.each(["old.ppt", "talk.key"])("still refuses %s with the export wording and never touches the network", async name => {
+    state.asset.name = name;
+    const r = await fromFile();
+    expect(r.ok === false && r.message).toContain("Export as PDF or PPTX, or paste the text.");
+    expect(calls).toEqual([]);
+  });
+
+  it("offers PPTX in the picker type list", () => {
+    expect(FILE_PICKER_TYPES).toContain("application/vnd.openxmlformats-officedocument.presentationml.presentation");
   });
 });

@@ -1,7 +1,8 @@
 import { SourcePointer } from "./study";
 import { normalizePointer } from "./build";
 
-export type ApiErrorKind = "unreachable" | "unauthorized" | "limit" | "server" | "bad-response";
+/** "rejected" is a 400 or 413: the server refused this input and sent plain words saying why (carried in message). */
+export type ApiErrorKind = "unreachable" | "unauthorized" | "limit" | "server" | "bad-response" | "rejected";
 
 export class ApiError extends Error {
   constructor(public kind: ApiErrorKind, message: string, public status?: number) {
@@ -15,7 +16,20 @@ export type AskMode = "teachback" | "tutor" | "simpler";
 export interface AskRequest { mode: AskMode; question: string; chunks: string[] }
 export interface AskResponse { answer: string; sourcePointers: SourcePointer[] }
 
+export interface UploadTicket { uploadUrl: string; pathname: string }
+export interface ExtractResult { text: string; kind: "pdf" | "pptx"; units: number; reason?: "scanned" | "unreadable" }
+export interface TranscribeRequest { pathname: string; filename: string; durationSeconds: number; tier: "free" | "pro" }
+export interface TranscribeResult { text: string; durationSeconds: number }
+
 export interface Api {
+  /** POST /v1/upload. A short lived signed address to upload one file to. Spends nothing. */
+  requestUpload(req: { kind: "document" | "audio"; filename: string; size: number }): Promise<UploadTicket>;
+  /** PUT of the file bytes straight to the signed address, not to the CramJam server. */
+  putUpload(uploadUrl: string, bytes: Uint8Array, contentType: string): Promise<void>;
+  /** POST /v1/extract. Text out of an uploaded PDF or slide deck. Spends nothing. */
+  extract(req: { pathname: string; filename: string }): Promise<ExtractResult>;
+  /** POST /v1/transcribe. Text out of an uploaded recording. Counts minutes, never a Study Build. */
+  transcribe(req: TranscribeRequest): Promise<TranscribeResult>;
   /** POST /v1/build. One call per Study Build. Returns the raw object; normalizeBuild validates it. */
   build(req: BuildRequest): Promise<unknown>;
   /** POST /v1/syllabus. Returns the raw object; mapSyllabusResponse validates it. */
@@ -30,10 +44,10 @@ export interface ApiOptions {
   base: string;
   getToken: () => Promise<string | null>;
   fetchImpl?: typeof fetch;
-  timeoutMs?: { build: number; syllabus: number; ask: number; account?: number };
+  timeoutMs?: { build: number; syllabus: number; ask: number; account?: number; upload?: number; extract?: number; transcribe?: number };
 }
 
-const DEFAULT_TIMEOUT: { build: number; syllabus: number; ask: number; account?: number } = { build: 120_000, syllabus: 60_000, ask: 60_000, account: 30_000 };
+const DEFAULT_TIMEOUT: { build: number; syllabus: number; ask: number; account?: number; upload?: number; extract?: number; transcribe?: number } = { build: 120_000, syllabus: 60_000, ask: 60_000, account: 30_000, upload: 300_000, extract: 60_000, transcribe: 300_000 };
 
 export function createApi(opts: ApiOptions): Api {
   const f: typeof fetch = opts.fetchImpl ?? ((...a) => fetch(...a));
@@ -59,6 +73,10 @@ export function createApi(opts: ApiOptions): Api {
     }
     if (res.status === 401 || res.status === 403) throw new ApiError("unauthorized", "Sign in again to continue.", res.status);
     if (res.status === 402 || res.status === 429) throw new ApiError("limit", "An allowance has been reached.", res.status);
+    if (res.status === 400 || res.status === 413) {
+      const said = (await res.json().catch(() => null)) as { error?: unknown } | null;
+      throw new ApiError("rejected", typeof said?.error === "string" && said.error ? said.error : "The server could not accept that input.", res.status);
+    }
     if (okEmpty && res.status === 404) return null;
     if (!res.ok) throw new ApiError("server", `The server had a problem (${res.status}).`, res.status);
     if (okEmpty) return null;
@@ -70,6 +88,35 @@ export function createApi(opts: ApiOptions): Api {
   }
 
   return {
+    requestUpload: async req => {
+      const raw = (await post("/v1/upload", req, timeouts.upload ?? 300_000)) as { uploadUrl?: unknown; pathname?: unknown } | null;
+      if (typeof raw?.uploadUrl !== "string" || typeof raw?.pathname !== "string") throw new ApiError("bad-response", "The upload address came back empty.");
+      return { uploadUrl: raw.uploadUrl, pathname: raw.pathname };
+    },
+    async putUpload(uploadUrl, bytes, contentType) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeouts.upload ?? 300_000);
+      try {
+        const res = await f(uploadUrl, { method: "PUT", headers: { "Content-Type": contentType }, body: bytes as unknown as BodyInit, signal: controller.signal });
+        if (!res.ok) throw new ApiError("server", `The upload was refused (${res.status}).`, res.status);
+      } catch (e) {
+        if (e instanceof ApiError) throw e;
+        throw new ApiError("unreachable", "The file could not be sent.");
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    extract: async req => {
+      const raw = (await post("/v1/extract", req, timeouts.extract ?? 60_000)) as Partial<ExtractResult> | null;
+      const kind = raw?.kind === "pdf" || raw?.kind === "pptx" ? raw.kind : null;
+      if (!kind || typeof raw?.text !== "string" || typeof raw?.units !== "number") throw new ApiError("bad-response", "The file reader answered with something unreadable.");
+      return { text: raw.text, kind, units: raw.units, ...(raw.reason === "scanned" || raw.reason === "unreadable" ? { reason: raw.reason } : {}) };
+    },
+    transcribe: async req => {
+      const raw = (await post("/v1/transcribe", req, timeouts.transcribe ?? 300_000)) as { text?: unknown; durationSeconds?: unknown } | null;
+      if (typeof raw?.text !== "string" || !raw.text.trim()) throw new ApiError("bad-response", "The transcript came back empty.");
+      return { text: raw.text, durationSeconds: typeof raw.durationSeconds === "number" ? raw.durationSeconds : req.durationSeconds };
+    },
     build: req => post("/v1/build", req, timeouts.build),
     syllabus: text => post("/v1/syllabus", { text }, timeouts.syllabus),
     async deleteAccount() { await post("/v1/account", undefined, timeouts.account ?? 30_000, "DELETE", true); },
@@ -84,7 +131,9 @@ export function createApi(opts: ApiOptions): Api {
 }
 
 /** Plain words for the student. Used wherever a call fails; nothing is spent on any failure. */
-export function describeApiError(e: unknown, what: "build" | "syllabus" | "ask" | "account"): string {
+export function describeApiError(e: unknown, what: "build" | "syllabus" | "ask" | "account" | "extract" | "transcribe"): string {
+  if (e instanceof ApiError && e.kind === "rejected" && what !== "account") return /nothing was spent/i.test(e.message) ? e.message : `${e.message} Nothing was spent.`;
+  if (what === "extract" || what === "transcribe") return describeFileError(e, what);
   if (!(e instanceof ApiError)) return what === "account" ? "Something went wrong. Nothing was deleted. Try again." : "Something went wrong. Nothing was spent. Try again.";
   if (what === "account") {
     return e.kind === "unauthorized" ? "Your sign in has expired. Sign in again, then delete your account. Nothing was deleted."
@@ -106,5 +155,23 @@ export function describeApiError(e: unknown, what: "build" | "syllabus" | "ask" 
       return "The server sent back something CramJam couldn't use. Nothing was spent. Try again in a moment.";
     default:
       return "The server had a problem. Nothing was spent. Try again in a moment.";
+  }
+}
+
+/** Reading a file or a recording never costs a Study Build; these say so in plain words. */
+function describeFileError(e: unknown, what: "extract" | "transcribe"): string {
+  const noun = what === "extract" ? "file" : "recording";
+  if (!(e instanceof ApiError)) return `Something went wrong reading that ${noun}. Nothing was spent. Try again.`;
+  switch (e.kind) {
+    case "unreachable":
+      return `CramJam can't reach its server right now, so the ${noun} can't be read. Nothing was spent. You can paste the text instead.`;
+    case "unauthorized":
+      return "Your sign in has expired. Sign in again, then retry. Nothing was spent.";
+    case "limit":
+      return what === "transcribe" ? "You've used this month's free transcription minutes. They refill next month, and CramJam Pro has no monthly cap on them. Nothing was spent." : "You've reached an allowance for now. Nothing was spent.";
+    case "bad-response":
+      return `The server sent back something CramJam couldn't use. Nothing was spent. Try again in a moment.`;
+    default:
+      return what === "transcribe" ? "Transcription isn't available right now. Nothing was spent. Try again in a moment." : "Reading files isn't available right now. Nothing was spent. Try again in a moment, or paste the text.";
   }
 }

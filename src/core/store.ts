@@ -1,6 +1,8 @@
 import { ApiError, Api, AskMode, describeApiError } from "./api";
 import { BuildResponseError, FullBuild, normalizeBuild } from "./build";
 import { DeckError, exportDeck, readDeck } from "./deck";
+import { SAMPLE_BUILD_ID, SAMPLE_BUILD_RAW, SAMPLE_COURSE_NAME, sampleItems } from "./sample";
+import type { EventName } from "./telemetry";
 import { Counter, EMPTY_COUNTER, Gate, gate } from "./counter";
 import { CounterStore, StringKV } from "./counterStore";
 import { dayKey, monthKey } from "./dates";
@@ -43,6 +45,8 @@ export interface Deps {
   newId: () => string;
   auth: AuthPort;
   notifier: NotifierPort;
+  /** Counts a product event. Optional, never throws, never carries student content. */
+  track?: (name: EventName, tag?: string) => void;
 }
 
 export interface Course { id: string; name: string; createdAt: number; items: SkeletonItem[] }
@@ -259,6 +263,7 @@ export class AppStore {
     const r = await this.d.auth.signIn().catch(() => null);
     if (!r) return false;
     this.commit({ user: { id: r.user } }, []);
+    this.d.track?.("signin_ok");
     return true;
   }
 
@@ -291,6 +296,26 @@ export class AppStore {
     }
   }
 
+  /**
+   * Adds the bundled sample class and study set. It needs no account, makes no server call and spends nothing,
+   * so a new student can see the loop before signing in. Opening it twice adds it once.
+   */
+  addSample(): { courseId: string; buildId: string } {
+    const now = this.d.now();
+    let course = this.s.courses.find(c => c.name === SAMPLE_COURSE_NAME);
+    if (!course) {
+      course = { id: this.d.newId(), name: SAMPLE_COURSE_NAME, createdAt: now, items: sampleItems(now, this.d.newId) };
+      this.commit({ courses: [...this.s.courses, course] }, ["courses"]);
+      void this.syncNotifications();
+    }
+    if (!this.s.builds[SAMPLE_BUILD_ID]) {
+      const build = normalizeBuild(SAMPLE_BUILD_RAW, { id: SAMPLE_BUILD_ID, hash: SAMPLE_BUILD_ID, courseId: course.id, courseName: course.name, now, origin: "sample" });
+      this.commit({ builds: { ...this.s.builds, [SAMPLE_BUILD_ID]: build } }, ["builds"], [SAMPLE_BUILD_ID]);
+    }
+    this.d.track?.("sample_opened");
+    return { courseId: course.id, buildId: SAMPLE_BUILD_ID };
+  }
+
   /** Saves the course only after the student accepts the confirmed skeleton. */
   async confirmCourse(draft: SyllabusDraft): Promise<CourseOutcome> {
     const problems = draftProblems(draft);
@@ -299,9 +324,12 @@ export class AppStore {
     if (!confirmed) return { ok: false, reason: "invalid", problems: ["Nothing to save."] };
     if (!this.courseGate().allowed) return { ok: false, reason: "paywall" };
     const course: Course = { id: this.d.newId(), name: confirmed.courseName, createdAt: this.d.now(), items: confirmed.items };
-    this.counter.value = await this.counter.bump("courses");
+    // A Pro student's course is paid for by Pro. Counting it would spend the free allowance they never used,
+    // and they would find it gone if the subscription lapsed.
+    if (!this.isPro()) this.counter.value = await this.counter.bump("courses");
     this.commit({ courses: [...this.s.courses, course], counter: this.counter.value }, ["courses"]);
     void this.syncNotifications();
+    this.d.track?.("course_saved");
     return { ok: true, course };
   }
 
@@ -342,9 +370,10 @@ export class AppStore {
     if (hit) return { status: "cached", build: hit };
     // 2. The gate.
     const g = this.buildGate();
-    if (!g.allowed) return { status: "paywall", reason: g.reason };
-    // 3. Sign in with Apple before the first build.
-    if (!(await this.signedIn())) return { status: "needs-signin" };
+    if (!g.allowed) { this.d.track?.("paywall_shown", g.reason); return { status: "paywall", reason: g.reason }; }
+    // 3. Sign in before the first build.
+    if (!(await this.signedIn())) { this.d.track?.("needs_signin"); return { status: "needs-signin" }; }
+    this.d.track?.("build_started", g.source);
 
     this.building = true;
     try {
@@ -353,7 +382,8 @@ export class AppStore {
       try {
         raw = await this.d.api.build({ fingerprint: hash, text: capped.text, courseName: course?.name ?? "", examDate: this.nextExamDate(course?.id ?? null), source: g.source });
       } catch (e) {
-        if (e instanceof ApiError && e.kind === "limit") return { status: "paywall", reason: "server-limit" };
+        if (e instanceof ApiError && e.kind === "limit") { this.d.track?.("paywall_shown", "server-limit"); return { status: "paywall", reason: "server-limit" }; }
+        this.d.track?.("build_failed", e instanceof ApiError ? e.kind : "error");
         return { status: "error", message: describeApiError(e, "build") };
       }
       let build: FullBuild;
@@ -366,6 +396,7 @@ export class AppStore {
       await this.spend(g.source);
       await this.d.kv.set(K.src(id), capped.text).catch(() => this.markSaveFailed());
       this.commit({ builds: { ...this.s.builds, [id]: build } }, ["builds"], [id]);
+      this.d.track?.("build_ok", g.source);
       return { status: "ok", build, spent: g.source };
     } finally {
       this.building = false;
@@ -475,7 +506,8 @@ export class AppStore {
     const qs = assembleMock(bank, length, difficulty, now);
     const session: MockSession = { id: this.d.newId(), courseId, questionIds: qs.map(q => q.id), startedAt: now, limitSec: qs.length * SECONDS_PER_QUESTION[difficulty], difficulty, results: {} };
     // The free mock is counted when it starts, so a free student cannot restart it for another go.
-    this.counter.value = await this.counter.bump("mocks");
+    // A Pro student's mock is never counted against the free allowance.
+    if (!this.isPro()) this.counter.value = await this.counter.bump("mocks");
     this.commit({ counter: this.counter.value, mock: { ...this.s.mock, active: session } }, ["mock"]);
     return { ok: true, session };
   }
@@ -538,7 +570,7 @@ export class AppStore {
   /** Records a purchase or restore result as the Entitlement and waits until it is on disk. */
   async recordPurchase(p: PurchaseLike): Promise<PurchaseOutcome> {
     const out = applyPurchase(this.s.entitlement, p, this.d.now());
-    if (out.changed) this.commit({ entitlement: out.entitlement }, ["meta"]);
+    if (out.changed) { this.commit({ entitlement: out.entitlement }, ["meta"]); this.d.track?.("purchase_ok", out.kind === "boost" ? "boost" : "plan"); }
     await this.flush();
     return out;
   }

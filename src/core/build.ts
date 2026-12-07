@@ -15,7 +15,7 @@ export interface FullBuild extends StudyBuild {
   courseName: string;
   title: string;
   createdAt: number;
-  origin: "generated" | "imported";
+  origin: "generated" | "imported" | "sample";
   cards: Card[];
   facts: Fact[];
   likely: LikelyQuestion[];

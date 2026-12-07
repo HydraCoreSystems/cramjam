@@ -81,8 +81,15 @@ describe("walkthrough and help copy", () => {
       expect(got).toBe(want);
     }
   });
+  it("states the allowance in number words that match counter.ts", () => {
+    const word = (n: number) => ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][n];
+    const free = helpCards("ios")[1].paragraphs.join(" ");
+    expect(free).toContain(`${word(FREE_BUILDS_PER_MONTH)} free Study Builds, ${word(FREE_COURSES)} free courses and ${word(FREE_MOCKS_PER_MONTH)} free mock exams every month`);
+    expect(TOUR[3].body).toContain(`${word(FREE_BUILDS_PER_MONTH)} free Study Builds every month`);
+  });
   it("names Google on Android and Apple on iOS, and nowhere else", () => {
-    const text = (p: string) => helpCards(p).flatMap(c => [c.title, ...c.paragraphs, c.note ?? ""]).join(" ") + TOUR.map(t => t.title + t.body).join(" ");
+    // "Google Slides" names a file source, not the sign in provider, so it is set aside.
+    const text = (p: string) => (helpCards(p).flatMap(c => [c.title, ...c.paragraphs, c.note ?? ""]).join(" ") + TOUR.map(t => t.title + t.body).join(" ")).replace(/Google Slides/g, "Slides");
     expect(text("android")).toContain("Google");
     expect(text("android")).not.toContain("Apple");
     expect(text("ios")).toContain("Apple");
