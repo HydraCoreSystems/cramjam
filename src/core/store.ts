@@ -299,7 +299,9 @@ export class AppStore {
     if (!confirmed) return { ok: false, reason: "invalid", problems: ["Nothing to save."] };
     if (!this.courseGate().allowed) return { ok: false, reason: "paywall" };
     const course: Course = { id: this.d.newId(), name: confirmed.courseName, createdAt: this.d.now(), items: confirmed.items };
-    this.counter.value = await this.counter.bump("courses");
+    // A Pro student's course is paid for by Pro. Counting it would spend the free allowance they never used,
+    // and they would find it gone if the subscription lapsed.
+    if (!this.isPro()) this.counter.value = await this.counter.bump("courses");
     this.commit({ courses: [...this.s.courses, course], counter: this.counter.value }, ["courses"]);
     void this.syncNotifications();
     return { ok: true, course };
@@ -475,7 +477,8 @@ export class AppStore {
     const qs = assembleMock(bank, length, difficulty, now);
     const session: MockSession = { id: this.d.newId(), courseId, questionIds: qs.map(q => q.id), startedAt: now, limitSec: qs.length * SECONDS_PER_QUESTION[difficulty], difficulty, results: {} };
     // The free mock is counted when it starts, so a free student cannot restart it for another go.
-    this.counter.value = await this.counter.bump("mocks");
+    // A Pro student's mock is never counted against the free allowance.
+    if (!this.isPro()) this.counter.value = await this.counter.bump("mocks");
     this.commit({ counter: this.counter.value, mock: { ...this.s.mock, active: session } }, ["mock"]);
     return { ok: true, session };
   }

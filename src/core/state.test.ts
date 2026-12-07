@@ -179,6 +179,20 @@ describe("purchases become entitlement and the Pro allowance counts down", () =>
     expect((await h.store.runBuild({ text: material("p6"), courseId: null })).status).toBe("ok");
   });
 
+  it("Pro courses and mock exams never consume the free allowance", async () => {
+    const h = harness();
+    await h.store.init();
+    await h.store.recordPurchase({ productId: PLAN_MONTHLY, transactionId: "t-pro", expirationDateIOS: future() });
+    await h.store.runBuild({ text: material("proc"), courseId: null });
+    const bank = Object.values(h.store.getState().builds).flatMap(b => b.questions);
+    for (const name of ["BIO 201", "CHEM 101", "HIST 110"]) expect((await h.store.confirmCourse(draftOf(name))).ok).toBe(true);
+    for (let i = 0; i < 3; i++) { expect((await h.store.startMock(bank, null, 10, "mixed")).ok).toBe(true); h.store.finishMock(bank); }
+    const s = h.store.getState();
+    expect(s.counter.courses).toBe(0);
+    expect(s.counter.mocks).toBe(0);
+    expect(s.counter.builds).toBe(0);
+  });
+
   it("the Pro allowance counts down as builds are spent, and the entitlement survives relaunch", async () => {
     const h = harness();
     await h.store.init();
