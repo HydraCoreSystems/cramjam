@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Card } from "../components/Card";
 import { Body, Btn, Kicker, Label, Screen } from "../components/ui";
 import { TOUR } from "../core/tourCopy";
+import { track } from "../services/telemetry";
 import { useStore } from "../state/AppProvider";
 import { C } from "../theme";
 
@@ -15,6 +16,7 @@ export default function Welcome() {
 
   const finish = async () => {
     await store.setSettings({ tourSeen: true });
+    track("tour_done");
     router.replace("/");
   };
 

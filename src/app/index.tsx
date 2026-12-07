@@ -158,7 +158,7 @@ export default function Home() {
           <Text style={s.mini2}>{streak.todayDone ? "Today counts toward your streak." : `${Math.max(0, 5 - streak.todayCount)} more cards or questions makes today count.`}</Text>
         </Card>
       ) : (
-        <Empty title="Nothing to study yet" body="Make your first Study Build from notes, a photo, or pasted text. It turns one body of material into cards, a quiz and a summary." action={<Btn label="MAKE A STUDY BUILD" onPress={() => router.push("/build")} />} />
+        <Empty title="Nothing to study yet" body="Make your first Study Build from notes, a photo, or pasted text. It turns one body of material into cards, a quiz and a summary. Or look around first with a sample class. It needs no account and uses none of your free allowance." action={<><Btn label="MAKE A STUDY BUILD" onPress={() => router.push("/build")} /><Btn kind="ghost" label="TRY A SAMPLE CLASS" onPress={() => { const r = store.addSample(); router.push({ pathname: "/builds/[id]", params: { id: r.buildId } }); }} /></>} />
       )}
 
       <View style={s.row}>

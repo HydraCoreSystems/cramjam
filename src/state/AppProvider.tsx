@@ -8,6 +8,7 @@ import { makeApi } from "../services/apiFactory";
 import { activeSubscriptions, iapAvailable, listenForPurchases } from "../services/iap";
 import { keychain } from "../services/keychain";
 import { notifier } from "../services/notifications";
+import { startTelemetry, track } from "../services/telemetry";
 
 const sha256 = (s: string) => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, s);
 
@@ -22,6 +23,7 @@ function realDeps(): Deps {
     newId: () => Crypto.randomUUID(),
     auth: accountAuth,
     notifier,
+    track: (name, tag) => track(name, tag),
   };
 }
 
@@ -34,6 +36,7 @@ export function AppProvider({ children }: PropsWithChildren) {
     (async () => {
       // Startup must never abort the app: every native call below fails soft into a signed out,
       // empty state (init) or simply skips the optional piece (store listener, Pro refresh).
+      try { await startTelemetry(); } catch { /* analytics never blocks the app */ }
       try { await store.init(); } catch { /* init also guards itself; this is the last backstop */ }
       try {
         if (!iapAvailable()) return;

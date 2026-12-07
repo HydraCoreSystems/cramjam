@@ -74,7 +74,7 @@ export default function BuildView() {
 
   return (
     <Screen>
-      <Kicker>{build.origin === "imported" ? "SHARED DECK" : "STUDY SET"}</Kicker>
+      <Kicker>{build.origin === "imported" ? "SHARED DECK" : build.origin === "sample" ? "SAMPLE STUDY SET" : "STUDY SET"}</Kicker>
       <H1>{build.title}</H1>
       {course ? <Body>{course.name}</Body> : null}
       <Row wrap gap={8}>
@@ -130,7 +130,7 @@ export default function BuildView() {
                 <>
                   <Text style={{ color: C.green, fontWeight: "800" }}>Answer: {q.answer}</Text>
                   {q.reason ? <Text style={{ color: C.lavender, lineHeight: 21 }}>{q.reason}</Text> : null}
-                  <SourceBox buildId={build.origin === "imported" ? null : build.id} pointer={q.source} />
+                  <SourceBox buildId={build.origin === "imported" || build.origin === "sample" ? null : build.id} pointer={q.source} />
                 </>
               ) : null}
               <Btn small kind="ghost" label={open === q.id ? "HIDE ANSWER" : "SHOW ANSWER"} onPress={() => setOpen(open === q.id ? null : q.id)} />
@@ -163,7 +163,7 @@ export default function BuildView() {
               <Row gap={8}><Badge text="PREDICTION" color={C.yellow} ink={C.ink} /><Label>{l.topic.toUpperCase()}</Label></Row>
               <Text style={{ color: C.white, fontWeight: "800", fontSize: 16 }}>{l.prompt}</Text>
               {l.outline ? <Text style={{ color: C.lavender, lineHeight: 21 }}>{l.outline}</Text> : null}
-              <SourceBox buildId={build.origin === "imported" ? null : build.id} pointer={l.source} />
+              <SourceBox buildId={build.origin === "imported" || build.origin === "sample" ? null : build.id} pointer={l.source} />
             </Card>
           ))}
           {!build.likely.length ? <Empty title="No predictions in this set" body="This study set came back without likely exam questions." /> : null}
