@@ -9,7 +9,7 @@ import { helpCards } from "../core/tourCopy";
 export default function Help() {
   return (
     <Screen>
-      <Kicker>HOW CRAMJAM WORKS</Kicker>
+      <Kicker>HOW FINALE WORKS</Kicker>
       <H1>Answers to common questions</H1>
       {helpCards(Platform.OS).map(card => (
         <Card key={card.id} title={card.title}>

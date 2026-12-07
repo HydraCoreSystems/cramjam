@@ -1,4 +1,4 @@
-# CramJam
+# Finale
 
 Expo SDK 58 app that turns a syllabus and student material into an exam campaign.
 

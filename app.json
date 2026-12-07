@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "CramJam",
+    "name": "Finale",
     "slug": "cramjam",
     "scheme": "cramjam",
     "version": "1.0.0",
@@ -11,11 +11,11 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.gatheringmoss.cramjam",
       "usesAppleSignIn": true,
-      "buildNumber": "10"
+      "buildNumber": "11"
     },
     "android": {
       "package": "com.gatheringmoss.cramjam",
-      "versionCode": 5,
+      "versionCode": 6,
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.MODIFY_AUDIO_SETTINGS"
@@ -29,9 +29,9 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "CramJam uses the camera to photograph your notes and syllabus. The text is read on your device and only the text is sent.",
-          "photosPermission": "CramJam reads photos you choose, such as notes or a syllabus. The text is read on your device and only the text is sent.",
-          "microphonePermission": "CramJam uses the microphone only when you tap RECORD A LECTURE. The recording is sent to CramJam's server to be turned into text, then thrown away."
+          "cameraPermission": "Finale uses the camera to photograph your notes and syllabus. The text is read on your device and only the text is sent.",
+          "photosPermission": "Finale reads photos you choose, such as notes or a syllabus. The text is read on your device and only the text is sent.",
+          "microphonePermission": "Finale uses the microphone only when you tap RECORD A LECTURE. The recording is sent to Finale's server to be turned into text, then thrown away."
         }
       ],
       "expo-iap",
@@ -39,7 +39,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "CramJam uses the microphone only when you tap RECORD A LECTURE. The recording is sent to CramJam's server to be turned into text, then thrown away.",
+          "microphonePermission": "Finale uses the microphone only when you tap RECORD A LECTURE. The recording is sent to Finale's server to be turned into text, then thrown away.",
           "recordAudioAndroid": true,
           "enableBackgroundRecording": false,
           "enableBackgroundPlayback": false

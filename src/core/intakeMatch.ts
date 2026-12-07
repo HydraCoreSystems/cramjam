@@ -1,7 +1,7 @@
 import { tokens } from "./retrieve";
 
 /**
- * Files new material under a course by the name CramJam already holds. One course: that course.
+ * Files new material under a course by the name Finale already holds. One course: that course.
  * Several: the course whose name or code appears in the material. No clear match: null, and the
  * student picks.
  */

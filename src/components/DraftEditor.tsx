@@ -48,7 +48,7 @@ export function DraftEditor({ items, onChange, newId }: { items: SkeletonItem[];
                       </View> : null}
                     </Row>
                   ) : null}
-                  {badDate ? <Text style={{ color: C.red, fontWeight: "800" }}>CramJam can't read that date. Use YYYY-MM-DD.</Text> : null}
+                  {badDate ? <Text style={{ color: C.red, fontWeight: "800" }}>Finale can't read that date. Use YYYY-MM-DD.</Text> : null}
                   {missingDate && it.include ? <Text style={{ color: C.yellow, fontWeight: "800" }}>No date found. Add one to get a countdown and reminders.</Text> : null}
                   {!dated && it.kind !== "grading" ? <Field value={it.detail} onChangeText={t => patch(it.id, { detail: t })} placeholder="Details" multiline style={{ minHeight: 60 }} /> : null}
                   {dated && it.detail ? <Text style={{ color: C.lavender }}>{it.detail}</Text> : null}

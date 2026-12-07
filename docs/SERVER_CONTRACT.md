@@ -1,4 +1,4 @@
-# CramJam server contract (client side is built, server is Lotus's)
+# Finale server contract (client side is built, server is Lotus's)
 
 Base URL lives in one place: `SERVER_BASE` in `src/core/links.ts` (https://cramjam-server.vercel.app).
 Every call is JSON over POST. Once the student has signed in with Apple, every call carries
@@ -30,7 +30,7 @@ Request: `{ mode, question, chunks }`, `mode` is teachback, tutor, or simpler. `
 Response: `{ answer, sourcePointers }`. Empty answers are treated as bad responses. When the endpoint cannot be reached the app says so and shows nothing else. There is no local grading or tutoring.
 
 ## File and audio input (build batch of December 2026)
-Function bodies on Vercel stop at 4.5 MB (a 20 MiB body is a paid plan beta), far under the file limits, so files never travel through a CramJam route. The flow is three calls, and every one of them returns the same text the other inputs do, into the same draft:
+Function bodies on Vercel stop at 4.5 MB (a 20 MiB body is a paid plan beta), far under the file limits, so files never travel through a Finale route. The flow is three calls, and every one of them returns the same text the other inputs do, into the same draft:
 1. `POST /v1/upload` with `{ kind: "document" | "audio", filename, size }`. Answers `{ uploadUrl, pathname, expiresInSeconds, maxBytes }`: a short lived signed Vercel Blob address for exactly one new private pathname under the account's own prefix. 400 for a kind the server does not read, 413 over the limit, 503 when storage is not configured. One route serves documents and audio.
 2. The app `PUT`s the file bytes straight to `uploadUrl`.
 3. `POST /v1/extract` or `POST /v1/transcribe` with that `pathname`. The server accepts only a pathname it issued to the signed in account, reads the stored copy into memory, processes it, and deletes the stored copy in the same request, success or failure. Neither route stores the file, the text or the transcript.
@@ -50,7 +50,7 @@ Per account per UTC month: `builds`, `asks`, `freeBuilds`, `transcribeMinutes`. 
 401/403 sign in again. 402/429 allowance reached. 400 and 413 carry plain words in `{ error }` that the app shows as they are. Any other non 2xx is a server problem. All of them spend nothing.
 
 ## Privacy copy
-The app says plainly, where material is picked, that the text of a syllabus or study material is sent to CramJam's server for generation. It also says that files picked for reading (PDF, PowerPoint) and audio recorded or picked for transcription are sent to the server for that one job and are not kept. That statement appears on the Study Build screen, the syllabus screen and in Settings, and in the Files help card.
+The app says plainly, where material is picked, that the text of a syllabus or study material is sent to Finale's server for generation. It also says that files picked for reading (PDF, PowerPoint) and audio recorded or picked for transcription are sent to the server for that one job and are not kept. That statement appears on the Study Build screen, the syllabus screen and in Settings, and in the Files help card.
 
 ## Dev mock
 `src/dev/mockServer.ts` answers all three endpoints only when `__DEV__` and `EXPO_PUBLIC_MOCK_GENERATION=1`. The guard is inline in `src/services/apiFactory.ts`, and a production Hermes bundle contains none of the mock.

@@ -80,7 +80,7 @@ export default function Build() {
         <Btn label="PHOTO OF NOTES" onPress={async () => take(await fromPhoto("camera"))} />
         <Btn kind="violet" label="PHOTOS FROM LIBRARY" onPress={async () => take(await fromPhoto("library"))} />
         <Btn kind="ghost" label="PDF, SLIDES, TEXT FILE OR SCREENSHOT" onPress={async () => take(await fromFile())} />
-        <Body>Photos, screenshots, text files and Word files are read on your device. Only the text is sent, never the photo. PDFs and PowerPoint (.pptx) files are sent to CramJam's server so the text can be read out of them, then thrown away. Using Google Slides? Export it as a PDF or PPTX, then pick that file here.</Body>
+        <Body>Photos, screenshots, text files and Word files are read on your device. Only the text is sent, never the photo. PDFs and PowerPoint (.pptx) files are sent to Finale's server so the text can be read out of them, then thrown away. Using Google Slides? Export it as a PDF or PPTX, then pick that file here.</Body>
       </Card>
       <Card title="A LECTURE RECORDING">
         <LectureRecorder
@@ -92,7 +92,7 @@ export default function Build() {
           }}
         />
         <Btn kind="ghost" label="PICK AN AUDIO FILE" busy={busyAudio} onPress={async () => { setBusyAudio(true); take(await fromAudioFile(tier)); setBusyAudio(false); }} />
-        <Body>A recording is sent to CramJam's server to be turned into text, then thrown away. Only the text stays. Transcribing never uses a Study Build, and it can take a minute or two. mp3, m4a, wav, mp4 and webm files work, up to 60 minutes or 25 MB each.</Body>
+        <Body>A recording is sent to Finale's server to be turned into text, then thrown away. Only the text stays. Transcribing never uses a Study Build, and it can take a minute or two. mp3, m4a, wav, mp4 and webm files work, up to 60 minutes or 25 MB each.</Body>
       </Card>
       <Card title="PASTE TEXT">
         <Field multiline value={text} onChangeText={t => { setText(t); setLabel(""); }} placeholder="Paste your notes or slide text" style={{ minHeight: 160 }} />
@@ -103,8 +103,8 @@ export default function Build() {
         {topicOnly ? <Note tone="warn">With a topic and no material, the set comes from general knowledge, not from your class. Add your notes for questions that match your exam.</Note> : null}
       </Card>
 
-      <Note tone="info" title="WHERE YOUR MATERIAL GOES">To make your study set, the text of your material is sent to CramJam's AI service. It is processed for that request and not kept on our server afterward. Files you pick for reading and audio you record or pick for transcription are sent to CramJam's server for that one job and are not kept.</Note>
-      {capped.truncated ? <Note tone="warn">Your material is {capped.originalLength.toLocaleString()} characters. CramJam uses the first {capped.text.length.toLocaleString()}. Split the rest into a second build.</Note> : null}
+      <Note tone="info" title="WHERE YOUR MATERIAL GOES">To make your study set, the text of your material is sent to Finale's AI service. It is processed for that request and not kept on our server afterward. Files you pick for reading and audio you record or pick for transcription are sent to Finale's server for that one job and are not kept.</Note>
+      {capped.truncated ? <Note tone="warn">Your material is {capped.originalLength.toLocaleString()} characters. Finale uses the first {capped.text.length.toLocaleString()}. Split the rest into a second build.</Note> : null}
       {msg ? <Note tone={msg.tone} title={msg.tone === "bad" ? "NOTHING WAS SPENT" : undefined}>{msg.text}</Note> : null}
       {needSignIn ? <SignIn onDone={go} /> : null}
       <Btn label={allowance.pro ? "BUILD IT" : "BUILD IT (USES 1 STUDY BUILD)"} onPress={go} busy={busy} disabled={!enough || needsPick} />

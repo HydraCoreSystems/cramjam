@@ -32,7 +32,7 @@ export interface AuthPort {
   signOut(): Promise<void>;
 }
 export interface NotifierPort {
-  /** Replaces every CramJam notification with exactly these. Resolves false when permission is denied. */
+  /** Replaces every Finale notification with exactly these. Resolves false when permission is denied. */
   sync(dated: PlannedNotification[], daily: DailyNotification[]): Promise<boolean>;
 }
 export interface Deps {

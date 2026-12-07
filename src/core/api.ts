@@ -24,7 +24,7 @@ export interface TranscribeResult { text: string; durationSeconds: number }
 export interface Api {
   /** POST /v1/upload. A short lived signed address to upload one file to. Spends nothing. */
   requestUpload(req: { kind: "document" | "audio"; filename: string; size: number }): Promise<UploadTicket>;
-  /** PUT of the file bytes straight to the signed address, not to the CramJam server. */
+  /** PUT of the file bytes straight to the signed address, not to the Finale server. */
   putUpload(uploadUrl: string, bytes: Uint8Array, contentType: string): Promise<void>;
   /** POST /v1/extract. Text out of an uploaded PDF or slide deck. Spends nothing. */
   extract(req: { pathname: string; filename: string }): Promise<ExtractResult>;
@@ -83,7 +83,7 @@ export function createApi(opts: ApiOptions): Api {
     try {
       return await res.json();
     } catch {
-      throw new ApiError("bad-response", "The server sent back something CramJam could not read.", res.status);
+      throw new ApiError("bad-response", "The server sent back something Finale could not read.", res.status);
     }
   }
 
@@ -137,22 +137,22 @@ export function describeApiError(e: unknown, what: "build" | "syllabus" | "ask" 
   if (!(e instanceof ApiError)) return what === "account" ? "Something went wrong. Nothing was deleted. Try again." : "Something went wrong. Nothing was spent. Try again.";
   if (what === "account") {
     return e.kind === "unauthorized" ? "Your sign in has expired. Sign in again, then delete your account. Nothing was deleted."
-      : e.kind === "unreachable" ? "CramJam can't reach its server right now, so your account can't be deleted yet. Nothing was deleted. Try again when you're online."
+      : e.kind === "unreachable" ? "Finale can't reach its server right now, so your account can't be deleted yet. Nothing was deleted. Try again when you're online."
       : "The server had a problem. Nothing was deleted. Try again in a moment.";
   }
   switch (e.kind) {
     case "unreachable":
       return what === "build"
-        ? "CramJam can't reach its server right now, so a new study set can't be made. Nothing was spent. Everything you've already built still works."
+        ? "Finale can't reach its server right now, so a new study set can't be made. Nothing was spent. Everything you've already built still works."
         : what === "syllabus"
-          ? "CramJam can't reach its server right now, so the syllabus can't be read. You can add the dates by hand instead. No Study Build is used."
-          : "CramJam can't reach its server right now, so this can't be answered. Your saved material still works.";
+          ? "Finale can't reach its server right now, so the syllabus can't be read. You can add the dates by hand instead. No Study Build is used."
+          : "Finale can't reach its server right now, so this can't be answered. Your saved material still works.";
     case "unauthorized":
       return "Your sign in has expired. Sign in again, then retry. Nothing was spent.";
     case "limit":
       return "You've reached an allowance for now. Nothing was spent.";
     case "bad-response":
-      return "The server sent back something CramJam couldn't use. Nothing was spent. Try again in a moment.";
+      return "The server sent back something Finale couldn't use. Nothing was spent. Try again in a moment.";
     default:
       return "The server had a problem. Nothing was spent. Try again in a moment.";
   }
@@ -164,13 +164,13 @@ function describeFileError(e: unknown, what: "extract" | "transcribe"): string {
   if (!(e instanceof ApiError)) return `Something went wrong reading that ${noun}. Nothing was spent. Try again.`;
   switch (e.kind) {
     case "unreachable":
-      return `CramJam can't reach its server right now, so the ${noun} can't be read. Nothing was spent. You can paste the text instead.`;
+      return `Finale can't reach its server right now, so the ${noun} can't be read. Nothing was spent. You can paste the text instead.`;
     case "unauthorized":
       return "Your sign in has expired. Sign in again, then retry. Nothing was spent.";
     case "limit":
-      return what === "transcribe" ? "You've used this month's free transcription minutes. They refill next month, and CramJam Pro has no monthly cap on them. Nothing was spent." : "You've reached an allowance for now. Nothing was spent.";
+      return what === "transcribe" ? "You've used this month's free transcription minutes. They refill next month, and Finale Pro has no monthly cap on them. Nothing was spent." : "You've reached an allowance for now. Nothing was spent.";
     case "bad-response":
-      return `The server sent back something CramJam couldn't use. Nothing was spent. Try again in a moment.`;
+      return `The server sent back something Finale couldn't use. Nothing was spent. Try again in a moment.`;
     default:
       return what === "transcribe" ? "Transcription isn't available right now. Nothing was spent. Try again in a moment." : "Reading files isn't available right now. Nothing was spent. Try again in a moment, or paste the text.";
   }

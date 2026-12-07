@@ -18,7 +18,7 @@ export const docKindOf = (name: string, mime = ""): DocKind | null => {
 };
 /** Old PowerPoint and Keynote stay refused, with the one wording. */
 export const isLegacySlides = (name: string, mime = "") => /\.(ppt|key)$/i.test(name) || mime === "application/vnd.ms-powerpoint" || mime === "application/x-iwork-keynote-sffkey";
-export const legacySlidesMessage = (name: string) => `${name} is an older slide format CramJam can't open. Export as PDF or PPTX, or paste the text.`;
+export const legacySlidesMessage = (name: string) => `${name} is an older slide format Finale can't open. Export as PDF or PPTX, or paste the text.`;
 
 export const AUDIO_EXTENSIONS = ["mp3", "mp4", "m4a", "wav", "webm", "mpeg", "mpga"] as const;
 export const audioContentType = (name: string): string | null => {
@@ -58,9 +58,9 @@ export async function readDocumentRemote(api: Api, f: FileSource, kind: DocKind)
 /** A recording or audio file: uploaded, transcribed, text comes back. Counts minutes, never a Study Build. */
 export async function transcribeRemote(api: Api, f: FileSource, durationSeconds: number, tier: "free" | "pro"): Promise<IntakeResult> {
   const contentType = audioContentType(f.name);
-  if (!contentType) return { ok: false, message: `${f.name} is an audio format CramJam can't read. Use an mp3, m4a, wav, mp4, or webm file.` };
+  if (!contentType) return { ok: false, message: `${f.name} is an audio format Finale can't read. Use an mp3, m4a, wav, mp4, or webm file.` };
   if (f.size > MAX_AUDIO_BYTES) return { ok: false, message: `${f.name} is over the ${mb(MAX_AUDIO_BYTES)} limit for one transcription. Split it into parts and transcribe each one. The text from each part gathers in your draft.` };
-  if (!(durationSeconds > 0)) return { ok: false, message: `CramJam couldn't tell how long ${f.name} is, so it can't be transcribed. Nothing was spent.` };
+  if (!(durationSeconds > 0)) return { ok: false, message: `Finale couldn't tell how long ${f.name} is, so it can't be transcribed. Nothing was spent.` };
   if (durationSeconds > MAX_AUDIO_MINUTES * 60) {
     return { ok: false, message: `${f.name} is longer than ${MAX_AUDIO_MINUTES} minutes, the limit for one transcription. Split it into parts and transcribe each one. The text from each part gathers in your draft.` };
   }

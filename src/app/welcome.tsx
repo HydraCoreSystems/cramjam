@@ -22,7 +22,7 @@ export default function Welcome() {
 
   return (
     <Screen back={false}>
-      <Kicker>{`HOW CRAMJAM WORKS, ${step + 1} OF ${TOUR.length}`}</Kicker>
+      <Kicker>{`HOW FINALE WORKS, ${step + 1} OF ${TOUR.length}`}</Kicker>
       <Card title={screen.title} accent={C.yellow}>
         <Body>{screen.body}</Body>
       </Card>

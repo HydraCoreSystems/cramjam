@@ -100,7 +100,7 @@ export default function BuildView() {
             </Card>
           ))}
           {err ? <Note tone="bad">{err}</Note> : null}
-          <Note tone="info">Explain It Simpler sends that section to CramJam's AI service. It is processed for that request and not kept.</Note>
+          <Note tone="info">Explain It Simpler sends that section to Finale's AI service. It is processed for that request and not kept.</Note>
         </>
       ) : null}
 

@@ -8,7 +8,7 @@ export interface TourScreen { title: string; body: string; button: "NEXT" | "STA
 export const TOUR: TourScreen[] = [
   {
     title: "YOUR SYLLABUS DOES THE ORGANIZING",
-    body: "CramJam reads your class syllabus and pulls out the exam dates, quiz dates, due dates, and what each one is worth. Then it counts you down to the next test and helps you study for it. You don't set up a calendar. The syllabus is the setup.",
+    body: "Finale reads your class syllabus and pulls out the exam dates, quiz dates, due dates, and what each one is worth. Then it counts you down to the next test and helps you study for it. You don't set up a calendar. The syllabus is the setup.",
     button: "NEXT",
   },
   {
@@ -18,7 +18,7 @@ export const TOUR: TourScreen[] = [
   },
   {
     title: "YOU CHECK EVERY DATE",
-    body: "CramJam shows you everything it found before it saves anything. Your course name is already filled in. Each topic shows the date your class covers it. If a date looks wrong, fix it right there. Nothing counts down to a wrong date unless you let it. When it all looks right, tap SAVE THIS COURSE.",
+    body: "Finale shows you everything it found before it saves anything. Your course name is already filled in. Each topic shows the date your class covers it. If a date looks wrong, fix it right there. Nothing counts down to a wrong date unless you let it. When it all looks right, tap SAVE THIS COURSE.",
     button: "NEXT",
   },
   {
@@ -29,7 +29,7 @@ export const TOUR: TourScreen[] = [
   },
   {
     title: "EVERY DAY STARTS HERE",
-    body: "Your home screen shows the countdown to your next test and your Daily Five, five quick questions from your own stuff. Reminders come from your syllabus dates on their own. And if you ever forget how any of this works, tap the gear, then HOW CRAMJAM WORKS. This whole tour lives there, word for word.",
+    body: "Your home screen shows the countdown to your next test and your Daily Five, five quick questions from your own stuff. Reminders come from your syllabus dates on their own. And if you ever forget how any of this works, tap the gear, then HOW FINALE WORKS. This whole tour lives there, word for word.",
     button: "START",
   },
 ];
@@ -55,13 +55,13 @@ export function helpCards(platform: Platform): HelpCard[] {
       paragraphs: [
         "PDFs, PowerPoint decks (.pptx), Word files (.docx), plain text files, and photos of pages all work. Lecture recordings work too: record one in the app, or pick an audio file (mp3, m4a, wav, mp4, or webm). Google Slides can't be opened from a link. In Google Slides, export the deck as a PDF or PPTX, then pick that file here. If a PDF is only pictures of pages, there is no text in it to read, so photograph the pages or paste the text instead. Old Word files ending in .doc, old PowerPoint files ending in .ppt, and Keynote files won't open. Export as PDF or PPTX, or paste the text.",
       ],
-      note: "PDFs, slide decks, and recordings are sent to CramJam's server so the text can be read out of them, then thrown away. Nothing is kept. Text that came from a file can't be typed over, so you can't change your professor's syllabus by accident. Tap REMOVE THIS FILE, PASTE INSTEAD if you picked the wrong one. You can still fix every date and name on the check screen.",
+      note: "PDFs, slide decks, and recordings are sent to Finale's server so the text can be read out of them, then thrown away. Nothing is kept. Text that came from a file can't be typed over, so you can't change your professor's syllabus by accident. Tap REMOVE THIS FILE, PASTE INSTEAD if you picked the wrong one. You can still fix every date and name on the check screen.",
     },
     {
       id: "grayed",
       title: "WHEN A FILE LOOKS GRAYED OUT",
       paragraphs: [
-        "In the file picker, a grayed out file means CramJam can't take that kind of file, so your phone won't let you pick it. It doesn't mean your file is broken. Pick the PDF or Word copy if there is one, photograph the pages, or paste the text instead.",
+        "In the file picker, a grayed out file means Finale can't take that kind of file, so your phone won't let you pick it. It doesn't mean your file is broken. Pick the PDF or Word copy if there is one, photograph the pages, or paste the text instead.",
       ],
     },
     {
@@ -75,7 +75,7 @@ export function helpCards(platform: Platform): HelpCard[] {
       id: "signin",
       title: "WHY SIGN IN SHOWS UP",
       paragraphs: [
-        `You don't need an account to add a syllabus or look around. Sign in appears once, before your first Study Build, so the app can keep your free builds and purchases straight. It's the only account CramJam has, and on this phone it uses your ${provider} account. No password, no email to check.`,
+        `You don't need an account to add a syllabus or look around. Sign in appears once, before your first Study Build, so the app can keep your free builds and purchases straight. It's the only account Finale has, and on this phone it uses your ${provider} account. No password, no email to check.`,
       ],
     },
     { id: "stuck", title: "STILL STUCK", paragraphs: ["If none of this answers it, reach a human here."], action: "support" },
