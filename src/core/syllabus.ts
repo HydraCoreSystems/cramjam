@@ -74,7 +74,7 @@ export interface SyllabusMapping { items: SkeletonItem[]; courseName: string | n
  */
 export function mapSyllabusResponse(resp: unknown, newId: () => string): SyllabusMapping {
   const list = (resp as { items?: unknown } | null)?.items;
-  if (!Array.isArray(list)) throw new SyllabusResponseError("The syllabus reader sent back something CramJam could not read.");
+  if (!Array.isArray(list)) throw new SyllabusResponseError("The syllabus reader sent back something Finale could not read.");
   const items: SkeletonItem[] = [];
   const top = resp as { courseName?: unknown; course_name?: unknown; course?: unknown };
   const topName = [top.courseName, top.course_name, top.course].find((v): v is string => typeof v === "string" && v.trim().length > 0);

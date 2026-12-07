@@ -20,7 +20,7 @@ export default function Settings() {
       { text: "Delete everything", style: "destructive", onPress: async () => { await store.deleteEverything(); router.replace("/"); } },
     ]);
   const confirmDeleteAccount = () =>
-    Alert.alert("Delete your account?", "This deletes your CramJam account on our server and everything on this device: classes, study sets, cards, answers, mistakes and plans. It can't be undone. Purchases are held by " + storeName() + ", not by CramJam, so manage or cancel a subscription there.", [
+    Alert.alert("Delete your account?", "This deletes your Finale account on our server and everything on this device: classes, study sets, cards, answers, mistakes and plans. It can't be undone. Purchases are held by " + storeName() + ", not by Finale, so manage or cancel a subscription there.", [
       { text: "Cancel", style: "cancel" },
       { text: "Delete my account", style: "destructive", onPress: async () => {
         const r = await store.deleteAccount();
@@ -57,14 +57,14 @@ export default function Settings() {
       <Body>Exam, quiz and due date reminders are set from your syllabus. All reminders are local notifications on this device. There is no push server.</Body>
 
       <Label>PRIVACY</Label>
-      <Note tone="info">Your material is sent to CramJam's AI service only to make your study material, find your syllabus dates, or answer a tutor or Teach Back request. Files you pick for reading (PDFs and PowerPoint decks) and audio you record or pick for transcription are sent to CramJam's server for that one job. Everything is processed for that request and not kept on our server afterward. Purchases run through {Platform.OS === "android" ? "Google Play" : "Apple"}. There are no advertising trackers and your data is never sold. Everything you build is stored on this device.</Note>
+      <Note tone="info">Your material is sent to Finale's AI service only to make your study material, find your syllabus dates, or answer a tutor or Teach Back request. Files you pick for reading (PDFs and PowerPoint decks) and audio you record or pick for transcription are sent to Finale's server for that one job. Everything is processed for that request and not kept on our server afterward. Purchases run through {Platform.OS === "android" ? "Google Play" : "Apple"}. There are no advertising trackers and your data is never sold. Everything you build is stored on this device.</Note>
       <Row wrap>
         <Btn small kind="ghost" label="PRIVACY POLICY" onPress={() => void Linking.openURL(PRIVACY_URL)} />
         <Btn small kind="ghost" label="TERMS" onPress={() => void Linking.openURL(TERMS_URL)} />
         <Btn small kind="ghost" label="SUPPORT" onPress={() => void Linking.openURL(SUPPORT_URL)} />
       </Row>
 
-      <Label>HOW CRAMJAM WORKS</Label>
+      <Label>HOW FINALE WORKS</Label>
       <Row wrap>
         <Btn small kind="ghost" label="REPLAY THE TOUR" onPress={() => router.push("/welcome")} />
         <Btn small kind="ghost" label="ANSWERS TO COMMON QUESTIONS" onPress={() => router.push("/help")} />
@@ -73,7 +73,7 @@ export default function Settings() {
       {state.user ? (
         <>
           <Label>DELETE ACCOUNT</Label>
-          <Body>Deletes your CramJam account on our server and wipes everything on this device.</Body>
+          <Body>Deletes your Finale account on our server and wipes everything on this device.</Body>
           <Btn kind="danger" label="DELETE MY ACCOUNT" onPress={confirmDeleteAccount} />
         </>
       ) : null}

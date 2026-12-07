@@ -57,6 +57,6 @@ export interface DailySettings { warmupEnabled: boolean; warmupHour: number; has
 export function planDailyNotifications(s: DailySettings): DailyNotification[] {
   const out: DailyNotification[] = [];
   if (s.warmupEnabled) out.push({ id: `${NOTIF_PREFIX}daily:warmup`, title: "Daily five", body: "Five quick questions from your own decks. It takes two minutes.", hour: s.warmupHour, minute: 0 });
-  if (s.hasUpcomingTest) out.push({ id: `${NOTIF_PREFIX}daily:plan`, title: "Today's session is ready", body: "Your plan for today is set. Open CramJam to start.", hour: 8, minute: 0 });
+  if (s.hasUpcomingTest) out.push({ id: `${NOTIF_PREFIX}daily:plan`, title: "Today's session is ready", body: "Your plan for today is set. Open Finale to start.", hour: 8, minute: 0 });
   return out;
 }

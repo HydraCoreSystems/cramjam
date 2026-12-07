@@ -1,3 +1,4 @@
+import { Wordmark } from "../components/Wordmark";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
@@ -33,7 +34,7 @@ export default function Home() {
     setBusy(true);
     try {
       const picked = await pickDeckText();
-      if (!picked.ok) { if (!picked.cancelled) Alert.alert("Could not open that file", "CramJam could not read the file."); return; }
+      if (!picked.ok) { if (!picked.cancelled) Alert.alert("Could not open that file", "Finale could not read the file."); return; }
       const r = await store.importDeckFile(picked.text);
       if (!r.ok) { Alert.alert("Could not open that deck", r.message); return; }
       router.push({ pathname: "/builds/[id]", params: { id: r.build.id } });
@@ -46,7 +47,7 @@ export default function Home() {
   const header = (
     <View style={s.head}>
       <View style={{ flex: 1 }}>
-        <Text style={s.brand}>CRAMJAM</Text>
+        <Wordmark size={20} />
         <Text style={s.hello} numberOfLines={1}>{state.courses.length === 1 ? state.courses[0].name : state.courses.length > 1 ? "YOUR CLASSES" : "LET'S START"}</Text>
       </View>
       <Pressable onPress={() => router.push("/settings")} accessibilityLabel="Settings" hitSlop={10}><Text style={s.gear}>⚙</Text></Pressable>
@@ -54,7 +55,7 @@ export default function Home() {
     </View>
   );
 
-  const saveWarn = state.saveFailed ? <Note tone="bad" title="NOT SAVED">CramJam couldn't save your latest changes on this device. Free up some storage; it will try again on your next change.</Note> : null;
+  const saveWarn = state.saveFailed ? <Note tone="bad" title="NOT SAVED">Finale couldn't save your latest changes on this device. Free up some storage; it will try again on your next change.</Note> : null;
 
   if (model.kind === "loading") return <Screen back={false}>{header}<Spinner /></Screen>;
 
@@ -64,12 +65,12 @@ export default function Home() {
         {header}
         {saveWarn}
         <Card title="START WITH YOUR SYLLABUS" accent={C.yellow}>
-          <Body>Upload the syllabus for a class. CramJam finds the exam dates, quiz dates, due dates and grading weights, you confirm them, and your course is ready. It never uses a Study Build.</Body>
+          <Body>Upload the syllabus for a class. Finale finds the exam dates, quiz dates, due dates and grading weights, you confirm them, and your course is ready. It never uses a Study Build.</Body>
           <Btn label="ADD A SYLLABUS" onPress={() => router.push("/course")} />
           <Btn kind="ghost" label="HOW IT WORKS" onPress={() => router.push("/help")} />
         </Card>
         <Card title="HAVE A FRIEND'S DECK?">
-          <Body>Open a CramJam deck file and study it right away. It costs you no Study Builds.</Body>
+          <Body>Open a Finale deck file and study it right away. It costs you no Study Builds.</Body>
           <Btn label="OPEN A DECK FILE" kind="ghost" busy={busy} onPress={importDeck} />
         </Card>
         <Note tone="info">Nothing here yet, and nothing is made up. Your streak, readiness and plan fill in from what you actually study.</Note>
@@ -215,7 +216,6 @@ export default function Home() {
 
 const s = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 6 },
-  brand: { color: C.yellow, fontSize: 16, fontWeight: "900", letterSpacing: 3 },
   hello: { color: C.white, fontSize: 28, fontWeight: "900" },
   gear: { color: C.lavender, fontSize: 26 },
   hero: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 },

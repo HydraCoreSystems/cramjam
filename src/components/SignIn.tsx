@@ -9,11 +9,11 @@ export function SignIn({ onDone }: { onDone: () => void }) {
   const store = useStore();
   if (Platform.OS === "android") {
     if (!googleSupported()) {
-      return <Note tone="warn" title="GOOGLE SIGN IN IS NOT SET UP">This copy of CramJam can't sign you in with Google, so it can't make new study sets. Everything you've already built still works.</Note>;
+      return <Note tone="warn" title="GOOGLE SIGN IN IS NOT SET UP">This copy of Finale can't sign you in with Google, so it can't make new study sets. Everything you've already built still works.</Note>;
     }
     return (
       <View style={{ gap: 10 }}>
-        <Note title="ONE QUICK STEP">Sign in with Google before your first Study Build. It is the only account: no password. It lets CramJam keep your allowance straight.</Note>
+        <Note title="ONE QUICK STEP">Sign in with Google before your first Study Build. It is the only account: no password. It lets Finale keep your allowance straight.</Note>
         <Btn label="SIGN IN WITH GOOGLE" onPress={async () => { if (await store.signIn()) onDone(); }} />
       </View>
     );
@@ -23,7 +23,7 @@ export function SignIn({ onDone }: { onDone: () => void }) {
   }
   return (
     <View style={{ gap: 10 }}>
-      <Note title="ONE QUICK STEP">Sign in with Apple before your first Study Build. It is the only account: no password and no email. It lets CramJam keep your allowance straight.</Note>
+      <Note title="ONE QUICK STEP">Sign in with Apple before your first Study Build. It is the only account: no password and no email. It lets Finale keep your allowance straight.</Note>
       <Apple.AppleAuthenticationButton
         buttonType={Apple.AppleAuthenticationButtonType.SIGN_IN}
         buttonStyle={Apple.AppleAuthenticationButtonStyle.WHITE}

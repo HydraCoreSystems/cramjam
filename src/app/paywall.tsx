@@ -76,7 +76,7 @@ export default function Paywall() {
 
   return (
     <Screen backLabel="NOT NOW">
-      <Kicker>CRAMJAM PRO</Kicker>
+      <Kicker>FINALE PRO</Kicker>
       <H1>{head.title}</H1>
       <Body>{head.body}</Body>
       <View style={{ gap: 6 }}>{PERKS.map(p => <Text key={p} style={{ color: C.white, fontSize: 15 }}>✓  {p}</Text>)}</View>

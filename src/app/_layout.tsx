@@ -13,7 +13,7 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
   reportCrash(error);
   return (
     <View style={{ flex: 1, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", padding: 24 }}>
-      <Text style={{ color: "#fff", fontSize: 18, marginBottom: 12 }}>CramJam hit a problem starting up.</Text>
+      <Text style={{ color: "#fff", fontSize: 18, marginBottom: 12 }}>Finale hit a problem starting up.</Text>
       <Pressable onPress={() => { void retry(); }} accessibilityRole="button"><Text style={{ color: "#fff", fontSize: 16, textDecorationLine: "underline" }}>Try again</Text></Pressable>
     </View>
   );

@@ -80,7 +80,7 @@ export async function fromFile(): Promise<IntakeResult> {
     }
   }
   if (mime === DOC_MIME || /\.(doc|pages|rtf)$/.test(lower)) {
-    return { ok: false, message: `${name} needs a reader CramJam doesn't have yet. Save a copy as a .docx or text file, take a photo of the pages, or paste the text here.` };
+    return { ok: false, message: `${name} needs a reader Finale doesn't have yet. Save a copy as a .docx or text file, take a photo of the pages, or paste the text here.` };
   }
   try {
     const raw = await new File(a.uri).text();
@@ -120,7 +120,7 @@ export async function fromAudioFile(tier: "free" | "pro"): Promise<IntakeResult>
   if (res.canceled || !res.assets?.[0]) return { ok: false, message: "", cancelled: true };
   const a = res.assets[0];
   const name = a.name ?? "recording";
-  if (!audioContentType(name)) return { ok: false, message: `${name} is an audio format CramJam can't read. Use an mp3, m4a, wav, mp4, or webm file.` };
+  if (!audioContentType(name)) return { ok: false, message: `${name} is an audio format Finale can't read. Use an mp3, m4a, wav, mp4, or webm file.` };
   const seconds = await audioSeconds(a.uri).catch(() => 0);
   return transcribeFile({ uri: a.uri, name, size: a.size }, seconds, tier);
 }

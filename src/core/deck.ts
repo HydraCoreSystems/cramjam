@@ -28,10 +28,10 @@ export async function exportDeck(b: FullBuild, now: number, sha256: (s: string) 
 /** Reads and verifies a deck file. Throws DeckError with a plain message. */
 export async function readDeck(text: string, sha256: (s: string) => Promise<string>): Promise<DeckFile> {
   let raw: unknown;
-  try { raw = JSON.parse(text); } catch { throw new DeckError("That file is not a CramJam deck."); }
+  try { raw = JSON.parse(text); } catch { throw new DeckError("That file is not a Finale deck."); }
   const f = raw as Partial<DeckFile> | null;
-  if (!f || f.format !== DECK_FORMAT || !f.payload || typeof f.checksum !== "string") throw new DeckError("That file is not a CramJam deck.");
-  if (typeof f.version !== "number" || f.version > DECK_VERSION) throw new DeckError("This deck was made by a newer version of CramJam. Update the app to open it.");
+  if (!f || f.format !== DECK_FORMAT || !f.payload || typeof f.checksum !== "string") throw new DeckError("That file is not a Finale deck.");
+  if (typeof f.version !== "number" || f.version > DECK_VERSION) throw new DeckError("This deck was made by a newer version of Finale. Update the app to open it.");
   if ((await sha256(JSON.stringify(f.payload))) !== f.checksum) throw new DeckError("This deck file is damaged or was edited, so it was not opened.");
   return f as DeckFile;
 }

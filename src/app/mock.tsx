@@ -233,7 +233,7 @@ export default function Mock() {
           <Label>DIFFICULTY</Label>
           <Row wrap>{(["easy", "mixed", "hard"] as MockDifficulty[]).map(d => <Chip key={d} label={d.toUpperCase()} selected={difficulty === d} onPress={() => setDifficulty(d)} />)}</Row>
           <Body>{`${Math.min(length, bank.length)} questions, ${mmss(Math.min(length, bank.length) * SECONDS_PER_QUESTION[difficulty])} on the clock.`}</Body>
-          {free ? <Note tone={used ? "warn" : "info"}>{used ? "You've used this month's free mock exams. They refill next month, and unlimited mock exams are part of CramJam Pro." : `You get ${FREE_MOCKS_PER_MONTH} free mock exams every month. Unlimited mock exams are part of CramJam Pro.`}</Note> : null}
+          {free ? <Note tone={used ? "warn" : "info"}>{used ? "You've used this month's free mock exams. They refill next month, and unlimited mock exams are part of Finale Pro." : `You get ${FREE_MOCKS_PER_MONTH} free mock exams every month. Unlimited mock exams are part of Finale Pro.`}</Note> : null}
           <Btn label="START THE CLOCK" onPress={start} />
         </>
       )}

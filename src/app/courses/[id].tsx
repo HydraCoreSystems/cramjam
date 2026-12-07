@@ -30,7 +30,7 @@ export default function CoursePage() {
 
   const save = () => {
     const bad = items.find(i => i.date && !parseItemDate(i.date));
-    if (bad) { Alert.alert("Fix a date", `${bad.label || "An item"} has a date CramJam can't read. Use YYYY-MM-DD.`); return; }
+    if (bad) { Alert.alert("Fix a date", `${bad.label || "An item"} has a date Finale can't read. Use YYYY-MM-DD.`); return; }
     store.updateCourseItems(course.id, items.filter(i => i.label.trim()));
     setEditing(false);
   };

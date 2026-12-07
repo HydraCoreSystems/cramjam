@@ -12,7 +12,7 @@ import { C } from "../theme";
 type Result = { answer: string; pointers: { label: string; quote?: string }[] };
 
 /**
- * Teach Back and Ask My Notes. Both go through CramJam's server. When it can't be reached the app
+ * Teach Back and Ask My Notes. Both go through Finale's server. When it can't be reached the app
  * says so. Nothing here imitates grading or tutoring on the device.
  */
 export default function Learn() {
@@ -60,7 +60,7 @@ export default function Learn() {
 
       {mode === "teachback" ? (
         <>
-          <Body>Explain a topic in your own words, the Feynman way. CramJam checks it against your material and tells you what you left out. To explain out loud, use the microphone key on your keyboard.</Body>
+          <Body>Explain a topic in your own words, the Feynman way. Finale checks it against your material and tells you what you left out. To explain out loud, use the microphone key on your keyboard.</Body>
           {topics.length ? <Row wrap>{topics.map(t => <Chip key={t} label={t} selected={topic === t} onPress={() => setTopic(t)} />)}</Row> : null}
           <Field label="TOPIC" value={topic} onChangeText={setTopic} placeholder="What are you explaining?" />
           <Field label="YOUR EXPLANATION" value={text} onChangeText={setText} multiline placeholder="Explain it as if teaching a friend" style={{ minHeight: 180 }} />
@@ -72,7 +72,7 @@ export default function Learn() {
         </>
       )}
 
-      <Note tone="info" title="WHERE THIS GOES">{mode === "teachback" ? "Your explanation and the matching passages of your notes are sent to CramJam's AI service to be checked. They are processed for that request and not kept on our server afterward." : "Your question and the few most relevant passages of your notes are sent to CramJam's AI service. They are processed for that request and not kept on our server afterward."}</Note>
+      <Note tone="info" title="WHERE THIS GOES">{mode === "teachback" ? "Your explanation and the matching passages of your notes are sent to Finale's AI service to be checked. They are processed for that request and not kept on our server afterward." : "Your question and the few most relevant passages of your notes are sent to Finale's AI service. They are processed for that request and not kept on our server afterward."}</Note>
       {needSignIn ? <SignIn onDone={run} /> : null}
       {err ? <Note tone="bad" title="NOT ANSWERED">{err}</Note> : null}
       <Btn label={mode === "teachback" ? "GRADE MY EXPLANATION" : "ASK"} onPress={run} busy={busy} disabled={!ready || !hasMaterial} />
