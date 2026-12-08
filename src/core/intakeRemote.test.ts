@@ -14,7 +14,7 @@ function stubApi(over: Partial<Api> = {}) {
     putUpload: async () => { log.push("put"); },
     extract: async () => { log.push("extract"); return { text: "Real text from the file", kind: "pdf" as const, units: 7 }; },
     transcribe: async (r: any) => { log.push(`transcribe ${r.tier} ${r.durationSeconds}`); return { text: "Today we cover glycolysis.", durationSeconds: r.durationSeconds }; },
-    build: async () => ({}), syllabus: async () => ({}), ask: async () => ({ answer: "x", sourcePointers: [] }), deleteAccount: async () => {},
+    build: async () => ({}), syllabus: async () => ({}), ask: async () => ({ answer: "x", sourcePointers: [] }), deleteAccount: async () => {}, verifyPurchase: async () => ({ tier: "free", until: null, boostLeft: 0 }), getEntitlement: async () => ({ tier: "free", until: null, boostLeft: 0 }),
     ...over,
   } as Api;
   return { api, log };

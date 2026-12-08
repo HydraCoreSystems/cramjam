@@ -1,4 +1,4 @@
-import { ApiError, Api, AskMode, describeApiError } from "./api";
+import { ApiError, Api, AskMode, PurchaseClaim, ServerEntitlement, describeApiError } from "./api";
 import { BuildResponseError, FullBuild, normalizeBuild } from "./build";
 import { DeckError, exportDeck, readDeck } from "./deck";
 import { SAMPLE_BUILD_ID, SAMPLE_BUILD_RAW, SAMPLE_COURSE_NAME, sampleItems } from "./sample";
@@ -6,7 +6,7 @@ import type { EventName } from "./telemetry";
 import { Counter, EMPTY_COUNTER, Gate, gate } from "./counter";
 import { CounterStore, StringKV } from "./counterStore";
 import { dayKey, monthKey } from "./dates";
-import { Entitlement, NO_ENTITLEMENT, ActiveSubLike, PurchaseLike, PurchaseOutcome, PRO_MONTHLY_BUILDS, applyActiveSubscriptions, applyPurchase, isPro, spendBoost } from "./entitlement";
+import { Entitlement, NO_ENTITLEMENT, ActiveSubLike, PurchaseLike, PurchaseOutcome, PRO_MONTHLY_BUILDS, PRODUCT_SKUS, applyActiveSubscriptions, applyPurchase, isPro, spendBoost } from "./entitlement";
 import { DailyNotification, PlannedNotification, planDailyNotifications, planDatedNotifications } from "./notifPlan";
 import { upcomingTests } from "./plan";
 import { MAX_BUILD_CHARS, MAX_SYLLABUS_CHARS, MIN_BUILD_CHARS, capText } from "./limits";
@@ -132,6 +132,12 @@ export type AskOutcome =
   | { status: "needs-signin" }
   | { status: "paywall"; reason: PaywallReason }
   | { status: "error"; message: string };
+
+function claimOf(p: { productId: string; purchaseToken?: string | null; platform?: string | null }): PurchaseClaim | null {
+  if (!p.purchaseToken || p.purchaseToken.length < 10 || !(PRODUCT_SKUS as readonly string[]).includes(p.productId)) return null;
+  const platform = p.platform === "android" ? "google" : p.platform === "ios" ? "apple" : null;
+  return platform ? { platform, productId: p.productId, token: p.purchaseToken } : null;
+}
 
 export class AppStore {
   private s: AppState;
@@ -567,12 +573,54 @@ export class AppStore {
 
   // Purchases -----------------------------------------------------------------
 
-  /** Records a purchase or restore result as the Entitlement and waits until it is on disk. */
+  /**
+   * Records a purchase or restore result as the Entitlement and waits until it is on disk, then asks the server to
+   * check it with the store. The server's answer is what lets builds count as Pro or Boost, so it replaces the local
+   * guess. A purchase the store refuses to confirm is taken back. If the server cannot be reached, a subscription keeps
+   * its local access and is checked again at the next launch; a Boost throws so the transaction stays unfinished and
+   * the store hands it back, because finishing it would consume the purchase with nothing credited.
+   */
   async recordPurchase(p: PurchaseLike): Promise<PurchaseOutcome> {
-    const out = applyPurchase(this.s.entitlement, p, this.d.now());
+    const before = this.s.entitlement;
+    const out = applyPurchase(before, p, this.d.now());
     if (out.changed) { this.commit({ entitlement: out.entitlement }, ["meta"]); this.d.track?.("purchase_ok", out.kind === "boost" ? "boost" : "plan"); }
     await this.flush();
+    const claim = claimOf(p);
+    if (out.kind === "ignored" || !claim) return out;
+    try {
+      this.reconcile(await this.d.api.verifyPurchase(claim));
+      await this.flush();
+    } catch (e) {
+      if (e instanceof ApiError && e.kind === "rejected") {
+        this.commit({ entitlement: before }, ["meta"]);
+        await this.flush();
+        return { entitlement: before, kind: "ignored", changed: false };
+      }
+      if (out.kind === "boost") throw e;
+    }
     return out;
+  }
+
+  /**
+   * Launch and restore: ask the server to check each active subscription, then take its answer. When the server cannot
+   * check (offline, or Google checking is not switched on yet) the local entitlement from the store is left alone.
+   */
+  async verifyActiveSubscriptions(subs: ActiveSubLike[], platform: string): Promise<void> {
+    const claims = subs.filter(s => s.isActive !== false).map(s => claimOf({ productId: s.productId, purchaseToken: s.purchaseToken ?? s.purchaseTokenAndroid ?? null, platform })).filter((c): c is PurchaseClaim => !!c);
+    let view: ServerEntitlement | null = null;
+    let unverifiable = false;
+    for (const c of claims) {
+      try { view = await this.d.api.verifyPurchase(c); }
+      catch (e) { if (!(e instanceof ApiError && e.kind === "rejected")) unverifiable = true; }
+    }
+    if (!view && claims.length && !unverifiable) { try { view = await this.d.api.getEntitlement(); } catch { /* keep the local entitlement */ } }
+    if (view && !unverifiable) { this.reconcile(view); await this.flush(); }
+  }
+
+  /** The server's record replaces the local Pro date and Boost count. */
+  private reconcile(v: ServerEntitlement) {
+    const next: Entitlement = { ...this.s.entitlement, until: v.tier === "pro" ? v.until : null, boosts: v.boostLeft };
+    if (next.until !== this.s.entitlement.until || next.boosts !== this.s.entitlement.boosts) this.commit({ entitlement: next }, ["meta"]);
   }
 
   /** The store answered with the active subscriptions. Authoritative for Pro. */

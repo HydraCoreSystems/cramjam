@@ -21,7 +21,15 @@ export interface ExtractResult { text: string; kind: "pdf" | "pptx"; units: numb
 export interface TranscribeRequest { pathname: string; filename: string; durationSeconds: number; tier: "free" | "pro" }
 export interface TranscribeResult { text: string; durationSeconds: number }
 
+/** What the server holds for this account after checking purchases with Google Play or the App Store. */
+export interface ServerEntitlement { tier: "free" | "pro"; until: number | null; boostLeft: number }
+export interface PurchaseClaim { platform: "google" | "apple"; productId: string; token: string }
+
 export interface Api {
+  /** POST /v1/entitlement. The server checks the purchase with the store and answers what the account now holds. */
+  verifyPurchase(req: PurchaseClaim): Promise<ServerEntitlement>;
+  /** GET /v1/entitlement. What the server currently holds for this account. */
+  getEntitlement(): Promise<ServerEntitlement>;
   /** POST /v1/upload. A short lived signed address to upload one file to. Spends nothing. */
   requestUpload(req: { kind: "document" | "audio"; filename: string; size: number }): Promise<UploadTicket>;
   /** PUT of the file bytes straight to the signed address, not to the Finale server. */
@@ -53,7 +61,7 @@ export function createApi(opts: ApiOptions): Api {
   const f: typeof fetch = opts.fetchImpl ?? ((...a) => fetch(...a));
   const timeouts = opts.timeoutMs ?? DEFAULT_TIMEOUT;
 
-  async function post(path: string, body: unknown, timeoutMs: number, method: "POST" | "DELETE" = "POST", okEmpty = false): Promise<unknown> {
+  async function post(path: string, body: unknown, timeoutMs: number, method: "POST" | "DELETE" | "GET" = "POST", okEmpty = false): Promise<unknown> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     let res: Response;
@@ -73,7 +81,7 @@ export function createApi(opts: ApiOptions): Api {
     }
     if (res.status === 401 || res.status === 403) throw new ApiError("unauthorized", "Sign in again to continue.", res.status);
     if (res.status === 402 || res.status === 429) throw new ApiError("limit", "An allowance has been reached.", res.status);
-    if (res.status === 400 || res.status === 413) {
+    if (res.status === 400 || res.status === 413 || res.status === 409 || res.status === 422) {
       const said = (await res.json().catch(() => null)) as { error?: unknown } | null;
       throw new ApiError("rejected", typeof said?.error === "string" && said.error ? said.error : "The server could not accept that input.", res.status);
     }
@@ -87,7 +95,15 @@ export function createApi(opts: ApiOptions): Api {
     }
   }
 
+  const entitlementOf = (raw: unknown): ServerEntitlement => {
+    const r = raw as { tier?: unknown; until?: unknown; boostLeft?: unknown } | null;
+    if ((r?.tier !== "free" && r?.tier !== "pro") || typeof r.boostLeft !== "number") throw new ApiError("bad-response", "The server sent back something Finale could not read.");
+    return { tier: r.tier, until: typeof r.until === "number" ? r.until : null, boostLeft: Math.max(0, Math.floor(r.boostLeft)) };
+  };
+
   return {
+    verifyPurchase: async req => entitlementOf(await post("/v1/entitlement", req, timeouts.account ?? 30_000)),
+    getEntitlement: async () => entitlementOf(await post("/v1/entitlement", undefined, timeouts.account ?? 30_000, "GET")),
     requestUpload: async req => {
       const raw = (await post("/v1/upload", req, timeouts.upload ?? 300_000)) as { uploadUrl?: unknown; pathname?: unknown } | null;
       if (typeof raw?.uploadUrl !== "string" || typeof raw?.pathname !== "string") throw new ApiError("bad-response", "The upload address came back empty.");

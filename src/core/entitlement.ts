@@ -86,7 +86,7 @@ export function applyPurchase(e: Entitlement, p: PurchaseLike, now = Date.now())
   return { entitlement: e, kind: "ignored", changed: false };
 }
 
-export interface ActiveSubLike { productId: string; isActive?: boolean; expirationDateIOS?: number | null; purchaseTokenAndroid?: string | null }
+export interface ActiveSubLike { productId: string; isActive?: boolean; expirationDateIOS?: number | null; purchaseTokenAndroid?: string | null; purchaseToken?: string | null }
 
 /**
  * Applies a successful store query for active subscriptions. Authoritative: when the store answered

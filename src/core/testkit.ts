@@ -78,6 +78,8 @@ export function harness(opts: { signedIn?: boolean; api?: Partial<Api>; app?: Me
     transcribe: async req => ({ text: "transcript", durationSeconds: req.durationSeconds }),
     ask: async (req): Promise<AskResponse> => { askCalls.push(req); return { answer: "ok", sourcePointers: [] }; },
     deleteAccount: async () => { deleteCalls.count++; },
+    verifyPurchase: async () => ({ tier: "free" as const, until: null, boostLeft: 0 }),
+    getEntitlement: async () => ({ tier: "free" as const, until: null, boostLeft: 0 }),
     ...opts.api,
   };
   const authPort: AuthPort = {
