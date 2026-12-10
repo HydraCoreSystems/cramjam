@@ -73,3 +73,39 @@ describe("launch and restore check active subscriptions", () => {
     expect(h.store.isPro()).toBe(false);
   });
 });
+
+describe("signing in is offered where the server needs it", () => {
+  const unauth = async () => { throw new ApiError("unauthorized", "x", 401); };
+  it("a syllabus read with no account says needsSignIn and spends nothing", async () => {
+    const h = harness({ api: { syllabus: unauth } });
+    await h.store.init();
+    const out = await h.store.parseSyllabusText("BIO 201 syllabus. Midterm exam October 14. Final exam December 10. Quiz weekly.");
+    expect(out.ok).toBe(false);
+    expect(out.ok === false && out.needsSignIn).toBe(true);
+    expect(out.buildsSpent).toBe(0);
+  });
+  it("a PDF read with no account says needsSignIn", async () => {
+    const { readDocumentRemote } = await import("./intakeRemote");
+    const api = { requestUpload: unauth } as never;
+    const r = await readDocumentRemote(api, { name: "syll.pdf", size: 1000, read: async () => new Uint8Array() }, "pdf");
+    expect(r).toMatchObject({ ok: false, needsSignIn: true });
+  });
+  it("a recording read with no account says needsSignIn", async () => {
+    const { transcribeRemote } = await import("./intakeRemote");
+    const api = { requestUpload: unauth } as never;
+    const r = await transcribeRemote(api, { name: "l.m4a", size: 1000, read: async () => new Uint8Array() }, 120, "free");
+    expect(r).toMatchObject({ ok: false, needsSignIn: true });
+  });
+});
+
+describe("Android offers", () => {
+  it("annual takes the free trial offer when Google returns one, otherwise the base plan", async () => {
+    const { pickAndroidOffer, PLAN_ANNUAL, PLAN_MONTHLY } = await import("./entitlement");
+    const base = { offerTokenAndroid: "base", pricingPhasesAndroid: { pricingPhaseList: [{ priceAmountMicros: "29990000" }] } };
+    const trial = { offerTokenAndroid: "trial", offerTagsAndroid: ["trial"], pricingPhasesAndroid: { pricingPhaseList: [{ priceAmountMicros: "0" }, { priceAmountMicros: "29990000" }] } };
+    expect(pickAndroidOffer([base, trial], PLAN_ANNUAL)).toEqual({ token: "trial", trial: true });
+    expect(pickAndroidOffer([base], PLAN_ANNUAL)).toEqual({ token: "base", trial: false });
+    expect(pickAndroidOffer([base, trial], PLAN_MONTHLY)).toEqual({ token: "base", trial: false });
+    expect(pickAndroidOffer([], PLAN_ANNUAL)).toBeNull();
+  });
+});

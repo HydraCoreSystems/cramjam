@@ -17,7 +17,7 @@ const HEAD: Record<PaywallReason, { title: string; body: string }> = {
   mock: { title: "You've used this month's free mock exams", body: "Your free mock exams refill next month. Pro gives you as many timed mock exams as you want. Your report cards stay in your history." },
   "server-limit": { title: "You've reached an allowance", body: "Your allowance for now is used. Pro raises it, and a Finals Boost adds Study Builds that never expire." },
 };
-const PERKS = ["More Study Builds every month", "Unlimited courses", "Unlimited timed mock exams", "Every learning mode, including Teach Back and Ask My Notes"];
+const PERKS = ["More Study Builds every month", "Unlimited courses", "Unlimited timed mock exams"];
 
 export default function Paywall() {
   const { reason } = useLocalSearchParams<{ reason?: string }>();
