@@ -57,8 +57,15 @@ if [ -z "$JS" ]; then echo "FAIL: no JS bundle in base/assets"; FAIL=1; else
   BW="$(word "$(num FREE_BUILDS_PER_MONTH)")"; MW="$(word "$(num FREE_MOCKS_PER_MONTH)")"; CW="$(word "$(num FREE_COURSES)")"
   PHRASE="You get $BW free Study Builds, $CW free courses and $MW free mock exams every month"
   if grep -aqF "$PHRASE" "$TMP/js.bin"; then echo "allowance copy: matches constants (builds $BW, mocks $MW, courses $CW)"; else echo "FAIL: allowance copy in the bundle does not match counter.ts ($PHRASE)"; FAIL=1; fi
+  # The store products the paywall sells must be in the shipped bundle, and Play Billing must be allowed.
+  for SKU in com.gatheringmoss.cramjam.monthly com.gatheringmoss.cramjam.annual com.gatheringmoss.cramjam.boost10; do
+    if grep -aqF "$SKU" "$TMP/js.bin"; then echo "product id:  $SKU present"; else echo "FAIL: product id $SKU is not in the bundle"; FAIL=1; fi
+  done
+  if grep -aqF "/v1/entitlement" "$TMP/js.bin"; then echo "receipt check: /v1/entitlement call is in the bundle"; else echo "FAIL: receipt check call is not in the bundle"; FAIL=1; fi
   rm -rf "$TMP"
 fi
+BILLING_MANIFEST="$(bt dump manifest --bundle "$AAB" 2>/dev/null || true)"
+if grep -qF "com.android.vending.BILLING" <<< "$BILLING_MANIFEST"; then echo "billing:     com.android.vending.BILLING present"; else echo "FAIL: com.android.vending.BILLING is missing"; FAIL=1; fi
 
 echo "== signing"
 VOUT="$(jarsigner -verify "$AAB" 2>&1 || true)"
