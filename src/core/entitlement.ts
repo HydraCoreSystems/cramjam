@@ -108,3 +108,32 @@ export const spendBoost = (e: Entitlement): Entitlement => ({ ...e, boosts: Math
 export type PlanKind = "annual" | "monthly" | "boost";
 export const kindOfSku = (sku: string): PlanKind | null =>
   sku === PLAN_ANNUAL ? "annual" : sku === PLAN_MONTHLY ? "monthly" : sku === BOOST_TEN ? "boost" : null;
+
+/** The parts of a Google Play subscription offer that matter for choosing one. */
+export interface OfferLike {
+  offerTokenAndroid?: string | null;
+  offerTagsAndroid?: string[] | null;
+  type?: string;
+  pricingPhasesAndroid?: { pricingPhaseList?: { priceAmountMicros?: string | number | null }[] | null } | null;
+}
+
+/** An offer that starts with a free phase, which is how Google Play describes a free trial. */
+export const hasFreeTrialPhase = (o: OfferLike): boolean => {
+  const first = o.pricingPhasesAndroid?.pricingPhaseList?.[0]?.priceAmountMicros;
+  return first !== undefined && first !== null && Number(first) === 0;
+};
+
+/**
+ * Picks the Google Play offer to buy. Google only returns offers this account may take, so a free trial offer on the
+ * annual plan appears only while the trial is still available to them. The annual plan takes the trial when it is
+ * there; everything else takes the plain base plan offer.
+ */
+export function pickAndroidOffer(offers: OfferLike[], sku: string): { token: string; trial: boolean } | null {
+  const withToken = offers.filter(o => !!o.offerTokenAndroid);
+  if (sku === PLAN_ANNUAL) {
+    const t = withToken.find(hasFreeTrialPhase);
+    if (t) return { token: t.offerTokenAndroid as string, trial: true };
+  }
+  const base = withToken.find(o => o.type !== "introductory" && o.type !== "promotional" && !(o.offerTagsAndroid ?? []).length && !hasFreeTrialPhase(o)) ?? withToken.find(o => !hasFreeTrialPhase(o));
+  return base ? { token: base.offerTokenAndroid as string, trial: false } : null;
+}

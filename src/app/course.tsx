@@ -4,6 +4,7 @@ import { Text } from "react-native";
 import { Card } from "../components/Card";
 import { DraftEditor } from "../components/DraftEditor";
 import { openPaywall } from "../components/Paywall";
+import { SignIn } from "../components/SignIn";
 import { Body, Btn, Field, H1, Kicker, Label, Note, Screen } from "../components/ui";
 import { FREE_COURSES, counterNow } from "../core/counter";
 import { SyllabusDraft, draftProblems, parseSyllabus, syllabusTextLocked } from "../core/syllabus";
@@ -25,21 +26,29 @@ export default function Course() {
   const [draft, setDraft] = useState<SyllabusDraft | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [needSignIn, setNeedSignIn] = useState(false);
   const free = !store.isPro();
   /** This month's free courses are used up. The count starts over when a new month begins. */
   const hasCourse = counterNow(state.counter, Date.now()).courses >= FREE_COURSES;
 
   const take = async (r: Awaited<ReturnType<typeof fromFile>>) => {
-    if (!r.ok) { if (!r.cancelled) setMessage(r.message); return; }
+    if (!r.ok) {
+      if (r.needsSignIn) { setNeedSignIn(true); setMessage("Sign in below, then choose the file again. Nothing was spent."); return; }
+      if (!r.cancelled) setMessage(r.message);
+      return;
+    }
     setMessage(null);
     setText(r.text);
     setSource(r.label);
   };
 
   const read = async () => {
-    setPhase("parsing");
     setMessage(null);
+    if (!(await store.isSignedIn())) { setNeedSignIn(true); return; }
+    setNeedSignIn(false);
+    setPhase("parsing");
     const out = await store.parseSyllabusText(text);
+    if (!out.ok && out.needsSignIn) { setNeedSignIn(true); setPhase("input"); return; }
     setDraft(out.draft);
     if (!out.ok) setMessage(out.message);
     else {
@@ -109,7 +118,8 @@ export default function Course() {
         {!ready && text.length > 0 ? <Body>That looks short. Paste the whole syllabus for the best result.</Body> : null}
       </Card>
       <Note tone="info" title="WHERE YOUR SYLLABUS GOES">The text of your syllabus is sent to Finale's AI service to find the dates and weights. It is processed for that request and not kept on our server afterward.</Note>
-      <Btn kind="ghost" label="ADD THE DATES BY HAND INSTEAD" onPress={byHand} />
+      {needSignIn ? <SignIn why="Finale's AI reads your syllabus on its server, and the server has to know whose allowance it is, so it needs your account first. Reading a syllabus still never uses a Study Build." onDone={() => { setNeedSignIn(false); setMessage(text.trim().length >= 40 ? null : "Signed in. Now choose your syllabus file again."); if (text.trim().length >= 40) void read(); }} /> : null}
+      <Btn kind="ghost" label="ADD THE DATES BY HAND INSTEAD (NO SIGN IN)" onPress={byHand} />
     </Screen>
   );
 }

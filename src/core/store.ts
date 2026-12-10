@@ -120,7 +120,7 @@ export type BuildOutcome =
 
 export type SyllabusOutcome =
   | { ok: true; draft: SyllabusDraft; dropped: number; truncated: boolean; buildsSpent: 0 }
-  | { ok: false; message: string; draft: SyllabusDraft; buildsSpent: 0 };
+  | { ok: false; message: string; draft: SyllabusDraft; buildsSpent: 0; needsSignIn?: boolean };
 
 export type CourseOutcome =
   | { ok: true; course: Course }
@@ -278,6 +278,9 @@ export class AppStore {
     this.commit({ user: null }, []);
   }
 
+  /** True when there is an account on this device. Anything that goes through Finale's server needs one. */
+  isSignedIn(): Promise<boolean> { return this.signedIn(); }
+
   private async signedIn(): Promise<boolean> {
     if (this.s.user) return true;
     const cur = await this.d.auth.current().catch(() => null);
@@ -298,7 +301,7 @@ export class AppStore {
       return { ok: true, draft, dropped: mapped.dropped, truncated: capped.truncated, buildsSpent: 0 };
     } catch (e) {
       const message = e instanceof SyllabusResponseError ? e.message : describeApiError(e, "syllabus");
-      return { ok: false, message, draft: parseSyllabus(guess).draft, buildsSpent: 0 };
+      return { ok: false, message, draft: parseSyllabus(guess).draft, buildsSpent: 0, ...(e instanceof ApiError && e.kind === "unauthorized" ? { needsSignIn: true } : {}) };
     }
   }
 

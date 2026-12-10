@@ -5,7 +5,7 @@ import { googleSupported } from "../services/googleAuth";
 import { Btn, Note } from "./ui";
 
 /** Sign in before the first Study Build: Apple on iPhone and iPad, Google on Android. It is the only account. */
-export function SignIn({ onDone }: { onDone: () => void }) {
+export function SignIn({ onDone, why }: { onDone: () => void; why?: string }) {
   const store = useStore();
   if (Platform.OS === "android") {
     if (!googleSupported()) {
@@ -13,7 +13,7 @@ export function SignIn({ onDone }: { onDone: () => void }) {
     }
     return (
       <View style={{ gap: 10 }}>
-        <Note title="ONE QUICK STEP">Sign in with Google before your first Study Build. It is the only account: no password. It lets Finale keep your allowance straight.</Note>
+        <Note title="ONE QUICK STEP">{why ?? "Sign in with Google before your first Study Build."} It is the only account: no password, no card. It lets Finale keep your allowance straight.</Note>
         <Btn label="SIGN IN WITH GOOGLE" onPress={async () => { if (await store.signIn()) onDone(); }} />
       </View>
     );
@@ -23,7 +23,7 @@ export function SignIn({ onDone }: { onDone: () => void }) {
   }
   return (
     <View style={{ gap: 10 }}>
-      <Note title="ONE QUICK STEP">Sign in with Apple before your first Study Build. It is the only account: no password and no email. It lets Finale keep your allowance straight.</Note>
+      <Note title="ONE QUICK STEP">{why ?? "Sign in with Apple before your first Study Build."} It is the only account: no password, no email, no card. It lets Finale keep your allowance straight.</Note>
       <Apple.AppleAuthenticationButton
         buttonType={Apple.AppleAuthenticationButtonType.SIGN_IN}
         buttonStyle={Apple.AppleAuthenticationButtonStyle.WHITE}

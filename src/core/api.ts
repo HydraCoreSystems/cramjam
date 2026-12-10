@@ -164,7 +164,7 @@ export function describeApiError(e: unknown, what: "build" | "syllabus" | "ask" 
           ? "Finale can't reach its server right now, so the syllabus can't be read. You can add the dates by hand instead. No Study Build is used."
           : "Finale can't reach its server right now, so this can't be answered. Your saved material still works.";
     case "unauthorized":
-      return "Your sign in has expired. Sign in again, then retry. Nothing was spent.";
+      return "Finale needs you signed in for this, or your sign in has expired. Sign in, then retry. Nothing was spent.";
     case "limit":
       return "You've reached an allowance for now. Nothing was spent.";
     case "bad-response":
@@ -182,12 +182,13 @@ function describeFileError(e: unknown, what: "extract" | "transcribe"): string {
     case "unreachable":
       return `Finale can't reach its server right now, so the ${noun} can't be read. Nothing was spent. You can paste the text instead.`;
     case "unauthorized":
-      return "Your sign in has expired. Sign in again, then retry. Nothing was spent.";
+      return "Finale needs you signed in for this, or your sign in has expired. Sign in, then retry. Nothing was spent.";
     case "limit":
-      return what === "transcribe" ? "You've used this month's free transcription minutes. They refill next month, and Finale Pro has no monthly cap on them. Nothing was spent." : "You've reached an allowance for now. Nothing was spent.";
+      return what === "transcribe" ? "You've used this month's free transcription minutes. They refill next month, and Finale Pro has a higher monthly limit. Nothing was spent." : "You've reached an allowance for now. Nothing was spent.";
     case "bad-response":
       return `The server sent back something Finale couldn't use. Nothing was spent. Try again in a moment.`;
     default:
-      return what === "transcribe" ? "Transcription isn't available right now. Nothing was spent. Try again in a moment." : "Reading files isn't available right now. Nothing was spent. Try again in a moment, or paste the text.";
+      return what === "transcribe" && e.status === 503 ? "Lecture transcription isn't switched on for this account right now. Nothing was spent. You can paste the text instead."
+        : what === "transcribe" ? "Transcription isn't available right now. Nothing was spent. Try again in a moment." : "Reading files isn't available right now. Nothing was spent. Try again in a moment, or paste the text.";
   }
 }

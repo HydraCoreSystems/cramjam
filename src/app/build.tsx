@@ -34,7 +34,11 @@ export default function Build() {
   const allowance = allowanceView(state, now);
 
   const take = async (r: Awaited<ReturnType<typeof fromFile>>) => {
-    if (!r.ok) { if (!r.cancelled) setMsg({ tone: "warn", text: r.message }); return; }
+    if (!r.ok) {
+      if (r.needsSignIn) { setNeedSignIn(true); setMsg({ tone: "info", text: "Sign in below, then choose the file or recording again. Nothing was spent." }); return; }
+      if (!r.cancelled) setMsg({ tone: "warn", text: r.message });
+      return;
+    }
     setMsg(null);
     setText(prev => (prev.trim() ? `${prev.trim()}\n\n${r.text}` : r.text));
     setLabel(r.label);
@@ -106,7 +110,7 @@ export default function Build() {
       <Note tone="info" title="WHERE YOUR MATERIAL GOES">To make your study set, the text of your material is sent to Finale's AI service. It is processed for that request and not kept on our server afterward. Files you pick for reading and audio you record or pick for transcription are sent to Finale's server for that one job and are not kept.</Note>
       {capped.truncated ? <Note tone="warn">Your material is {capped.originalLength.toLocaleString()} characters. Finale uses the first {capped.text.length.toLocaleString()}. Split the rest into a second build.</Note> : null}
       {msg ? <Note tone={msg.tone} title={msg.tone === "bad" ? "NOTHING WAS SPENT" : undefined}>{msg.text}</Note> : null}
-      {needSignIn ? <SignIn onDone={go} /> : null}
+      {needSignIn ? <SignIn why="Reading PDFs and recordings and making study sets happens on Finale's server, which needs your account first. Pasted text, photos and the sample class need no sign in." onDone={() => { if (enough) void go(); else { setNeedSignIn(false); setMsg({ tone: "info", text: "Signed in. Now choose the file or recording again." }); } }} /> : null}
       <Btn label={allowance.pro ? "BUILD IT" : "BUILD IT (USES 1 STUDY BUILD)"} onPress={go} busy={busy} disabled={!enough || needsPick} />
       <Label>{allowance.text.toUpperCase()}</Label>
       <Body>Identical material you have already built opens instantly and costs nothing.</Body>
