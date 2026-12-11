@@ -43,6 +43,16 @@ export class CounterStore {
     this.value = await loadCounter(this.keychain, this.app, this.now());
     return this.value;
   }
+  async saveBuildSpend(next: Counter): Promise<boolean> {
+    this.value = next;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await saveCounter(this.keychain, this.app, next);
+      const copies = await Promise.all([readCopy(this.keychain), readCopy(this.app)]);
+      if (copies.some(copy => copy.month === next.month && copy.builds >= next.builds)) return true;
+    }
+    return false;
+  }
+
   /** Normalizes to the current month first, so the first use of a new month starts from zero, then adds one. */
   async bump(field: "builds" | "courses" | "mocks"): Promise<Counter> {
     const cur = counterNow(this.value, this.now());

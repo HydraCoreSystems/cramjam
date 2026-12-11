@@ -212,7 +212,7 @@ describe("a study set is saved before anything is spent", () => {
     const m = material("timeout");
     const a = await h.store.runBuild({ text: m, courseId: null });
     expect(a.status).toBe("error");
-    if (a.status === "error") { expect(a.message).not.toMatch(/Nothing was spent/); expect(a.message).toMatch(/within 30 minutes/); }
+    if (a.status === "error") { expect(a.message).not.toMatch(/Nothing was spent/); expect(a.message).toMatch(/within 7 days/); }
     await h.store.runBuild({ text: m, courseId: null });
     expect(h.buildCalls.length).toBe(0 + 0); // the stub bypasses the harness list
     expect(h.store.getState().counter.builds).toBe(1);
@@ -248,7 +248,13 @@ describe("Pro usage follows the calendar month", () => {
     await h.store.runBuild({ text: material("one"), courseId: null });
     expect(h.store.proUsed()).toBe(1);
     h.clock.now = new Date(2026, 9, 28).getTime();
-    expect(h.store.proUsed()).toBe(0); // a different month reads as its own month; the server holds the real count
+    expect(h.store.proUsed()).toBe(1);
+    await h.store.runBuild({ text: material("during rollback"), courseId: null });
+    const relaunched = harness({ app: h.app, chain: h.chain, clock: h.clock });
+    await relaunched.store.init();
+    expect(relaunched.store.proUsed()).toBe(2);
+    h.clock.now = new Date(2026, 10, 9).getTime();
+    expect(relaunched.store.proUsed()).toBe(2);
   });
   it("a reinstall takes the larger of the local and the server's Pro count", async () => {
     const h = harness({ api: { verifyPurchase: async () => ({ ...proFor(90 * 86_400_000, new Date(2026, 10, 8, 10).getTime()), proBuildsThisMonth: 37 }) } });

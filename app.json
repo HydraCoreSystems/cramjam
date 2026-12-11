@@ -11,11 +11,11 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.gatheringmoss.cramjam",
       "usesAppleSignIn": true,
-      "buildNumber": "17"
+      "buildNumber": "18"
     },
     "android": {
       "package": "com.gatheringmoss.cramjam",
-      "versionCode": 12,
+      "versionCode": 13,
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.MODIFY_AUDIO_SETTINGS",
@@ -54,7 +54,7 @@
         {
           "cameraPermission": "Finale uses the camera to photograph your notes and syllabus. The text is read on your device and only the text is sent.",
           "photosPermission": "Finale reads photos you choose, such as notes or a syllabus. The text is read on your device and only the text is sent.",
-          "microphonePermission": "Finale uses the microphone only when you tap RECORD A LECTURE. The recording is sent to Finale's server to be turned into text, then thrown away."
+          "microphonePermission": "Finale uses the microphone only when you tap RECORD A LECTURE. The recording is sent to Finale's server to be turned into text. Finale attempts to delete the upload after processing."
         }
       ],
       "expo-iap",
@@ -62,7 +62,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Finale uses the microphone only when you tap RECORD A LECTURE. The recording is sent to Finale's server to be turned into text, then thrown away.",
+          "microphonePermission": "Finale uses the microphone only when you tap RECORD A LECTURE. The recording is sent to Finale's server to be turned into text. Finale attempts to delete the upload after processing.",
           "recordAudioAndroid": true,
           "enableBackgroundRecording": false,
           "enableBackgroundPlayback": false

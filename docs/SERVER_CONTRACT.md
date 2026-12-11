@@ -50,7 +50,7 @@ Per account per UTC month: `builds`, `asks`, `freeBuilds`, `transcribeMinutes`. 
 401/403 sign in again. 402/429 allowance reached. 400 and 413 carry plain words in `{ error }` that the app shows as they are. Any other non 2xx is a server problem. All of them spend nothing.
 
 ## Privacy copy
-The app says plainly, where material is picked, that the text of a syllabus or study material is sent to Finale's server for generation. It also says that files picked for reading (PDF, PowerPoint) and audio recorded or picked for transcription are sent to the server for that one job and are not kept. That statement appears on the Study Build screen, the syllabus screen and in Settings, and in the Files help card.
+The app says plainly, where material is picked, that the text of a syllabus or study material is sent to Finale's server for generation. It also says that files picked for reading (PDF, PowerPoint) and audio recorded or picked for transcription are sent to the server for that one job and are temporary, with deletion attempted after processing. The build request record and generated set are retained for 7 days, with a separate content cache lasting up to 30 minutes. That statement appears on the Study Build screen, the syllabus screen and in Settings, and in the Files help card.
 
 ## Dev mock
 `src/dev/mockServer.ts` answers all three endpoints only when `__DEV__` and `EXPO_PUBLIC_MOCK_GENERATION=1`. The guard is inline in `src/services/apiFactory.ts`, and a production Hermes bundle contains none of the mock.

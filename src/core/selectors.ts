@@ -91,7 +91,7 @@ export function allowanceView(s: AppState, now: number): AllowanceView {
   const boosts = s.entitlement.boosts;
   const extra = boosts > 0 ? ` + ${boosts} Boost build${boosts === 1 ? "" : "s"}` : "";
   if (pro) {
-    const left = Math.max(0, PRO_MONTHLY_BUILDS - (s.proUsage.month === monthKey(now) ? s.proUsage.used : 0));
+    const left = Math.max(0, PRO_MONTHLY_BUILDS - (s.proUsage.month >= monthKey(now) ? s.proUsage.used : 0));
     const low = left <= 5;
     return { pro, boosts, low, text: low ? `Finale Pro. ${left} base build${left === 1 ? "" : "s"} left this month${extra}` : `Finale Pro${extra}` };
   }

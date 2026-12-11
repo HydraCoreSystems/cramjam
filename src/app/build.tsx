@@ -9,7 +9,7 @@ import { MAX_BUILD_CHARS, MIN_BUILD_CHARS, capText } from "../core/limits";
 import { allowanceView, realCourses } from "../core/selectors";
 import { LectureRecorder } from "../components/LectureRecorder";
 import { fromAudioFile, fromFile, fromPhoto, transcribeFile } from "../services/intake";
-import { DoorHost, finishSignIn, runDoor } from "../core/doors";
+import { DoorHost, finishSignIn, freeAudioClosed, runDoor } from "../core/doors";
 import { useApp } from "../state/AppProvider";
 import { C } from "../theme";
 
@@ -24,8 +24,7 @@ export default function Build() {
   const [needSignIn, setNeedSignIn] = useState(false);
   const [busyAudio, setBusyAudio] = useState(false);
   const tier: "free" | "pro" = store.isPro() ? "pro" : "free";
-  /** Free accounts get recording only when the server has said so. Unknown, signed out or an older server all count as closed. */
-  const noFreeAudio = tier === "free" && state.freeAudio !== true;
+  const noFreeAudio = freeAudioClosed(tier, state.freeAudio);
   const pending = useRef<null | (() => Promise<Awaited<ReturnType<typeof fromFile>>>)>(null);
 
   const topicOnly = text.trim().length === 0 && topic.trim().length > 1;
@@ -99,7 +98,7 @@ export default function Build() {
         <Btn kind="violet" label="PHOTOS FROM LIBRARY" onPress={async () => take(await fromPhoto("library"))} />
         <Btn kind="ghost" label="PDF OR POWERPOINT (NEEDS SIGN IN)" onPress={() => void runDoor(door, true, () => fromFile("remote"))} />
         <Btn kind="ghost" label="TEXT FILE, WORD FILE OR SCREENSHOT" onPress={() => void runDoor(door, false, () => fromFile("local"))} />
-        <Body>Photos, screenshots, text files and Word files are read on your device. Only the text is sent, never the photo. PDFs and PowerPoint (.pptx) files are sent to Finale's server so the text can be read out of them, then thrown away. Using Google Slides? Export it as a PDF or PPTX, then pick that file here.</Body>
+        <Body>Photos, screenshots, text files and Word files are read on your device. Only the text is sent, never the photo. PDFs and PowerPoint (.pptx) files are sent to Finale's server for temporary processing. Using Google Slides? Export it as a PDF or PPTX, then pick that file here.</Body>
       </Card>
       <Card title="A LECTURE RECORDING">
         {noFreeAudio ? <Note tone="info">Lecture transcription is part of Finale Pro for now, or Finale cannot confirm it for your account yet. You can paste the lecture text below instead, and that works on the free plan. Nothing is uploaded and nothing is spent.</Note> : (<>
@@ -113,8 +112,8 @@ export default function Build() {
           }}
         />
         <Btn kind="ghost" label="PICK AN AUDIO FILE" busy={busyAudio} onPress={async () => { setBusyAudio(true); await runDoor(door, true, () => fromAudioFile(tier)); setBusyAudio(false); }} />
+        <Body>A recording is uploaded temporarily to Finale's server to be turned into text and removed when that job is processed. Only the text stays on this device. Transcribing never uses a Study Build, and it can take a minute or two. mp3, m4a, wav, mp4 and webm files work, up to 60 minutes or 25 MB each.</Body>
         </>)}
-        <Body>A recording is sent to Finale's server to be turned into text, then thrown away. Only the text stays. Transcribing never uses a Study Build, and it can take a minute or two. mp3, m4a, wav, mp4 and webm files work, up to 60 minutes or 25 MB each.</Body>
       </Card>
       <Card title="PASTE TEXT">
         <Field multiline value={text} onChangeText={t => { setText(t); setLabel(""); }} placeholder="Paste your notes or slide text" style={{ minHeight: 160 }} />
@@ -125,7 +124,7 @@ export default function Build() {
         {topicOnly ? <Note tone="warn">With a topic and no material, the set comes from general knowledge, not from your class. Add your notes for questions that match your exam.</Note> : null}
       </Card>
 
-      <Note tone="info" title="WHERE YOUR MATERIAL GOES">To make your study set, the text of your material is sent to Finale's AI service. It is processed for that request and not kept on our server afterward. Files you pick for reading and audio you record or pick for transcription are sent to Finale's server for that one job and are not kept.</Note>
+      <Note tone="info" title="WHERE YOUR MATERIAL GOES">To make your study set, the text of your material is sent to Finale's AI service. Finale keeps a durable server request record with the generated study set for 7 days so the same request can be retried. A separate content cache lasts up to 30 minutes. Monthly usage counts are stored separately. Files you pick for reading and audio you record or pick for transcription are uploaded temporarily to Finale's server for that one job and Finale attempts to delete the uploads after processing. Failed or abandoned uploads can remain until cleanup.</Note>
       {capped.truncated ? <Note tone="warn">Your material is {capped.originalLength.toLocaleString()} characters. Finale uses the first {capped.text.length.toLocaleString()}. Split the rest into a second build.</Note> : null}
       {msg ? <Note tone={msg.tone} title={msg.tone === "bad" ? "THIS BUILD DID NOT FINISH" : undefined}>{msg.text}</Note> : null}
       {needSignIn ? <SignIn why="Reading PDFs and recordings and making study sets happens on Finale's server, which needs your account first. Pasted text, photos and the sample class need no sign in." onDone={() => {

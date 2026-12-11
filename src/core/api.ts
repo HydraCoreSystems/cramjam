@@ -1,7 +1,7 @@
 import { SourcePointer } from "./study";
 import { normalizePointer } from "./build";
 
-/** "rejected" is a 400 or 413: the server refused this input and sent plain words saying why (carried in message). */
+/** "rejected" is a 400, 409, 413 or 422: the server refused this input and sent plain words saying why (carried in message). A 409 is a job already running for this account, so it never earns a "nothing was spent" promise. */
 export type ApiErrorKind = "unreachable" | "unauthorized" | "limit" | "server" | "bad-response" | "rejected";
 
 export class ApiError extends Error {
@@ -11,7 +11,19 @@ export class ApiError extends Error {
 }
 
 /** `source` is where the app drew the build from: the monthly free allowance, a Pro plan, or a Finals Boost. */
-export interface BuildRequest { fingerprint: string; text: string; courseName: string; /** The class's own id, so two classes with the same name never share a set. */ courseId?: string | null; examDate: string | null; source?: "free" | "pro" | "boost" }
+export interface BuildRequest { requestId?: string; fingerprint: string; text: string; courseName: string; /** The class's own id, so two classes with the same name never share a set. */ courseId?: string | null; examDate: string | null; source?: "free" | "pro" | "boost" }
+export type BuildReceipt =
+  | { source: "free" | "pro" | "boost"; counted: true }
+  | { source: null; counted: false };
+
+export function buildReceipt(raw: unknown, requestId: string): BuildReceipt | null {
+  const receipt = (raw as { receipt?: { requestId?: unknown; source?: unknown; counted?: unknown; replayed?: unknown } } | null)?.receipt;
+  if (receipt?.requestId !== requestId || typeof receipt.replayed !== "boolean") return null;
+  const { source, counted } = receipt;
+  if (counted === true && (source === "free" || source === "pro" || source === "boost")) return { source, counted };
+  return counted === false && source === null ? { source, counted } : null;
+}
+
 export type AskMode = "teachback" | "tutor" | "simpler";
 export interface AskRequest { mode: AskMode; question: string; chunks: string[] }
 export interface AskResponse { answer: string; sourcePointers: SourcePointer[] }
@@ -64,7 +76,10 @@ export interface ApiOptions {
   timeoutMs?: { build: number; syllabus: number; ask: number; account?: number; upload?: number; extract?: number; transcribe?: number };
 }
 
-const DEFAULT_TIMEOUT: { build: number; syllabus: number; ask: number; account?: number; upload?: number; extract?: number; transcribe?: number } = { build: 120_000, syllabus: 60_000, ask: 60_000, account: 30_000, upload: 300_000, extract: 60_000, transcribe: 300_000 };
+// The server allows its provider 100 seconds for a build, a syllabus and an ask alike, so the phone must wait
+// longer than that on all three: hanging up at 60 seconds left the server finishing, and counting, a job the
+// student was told had failed. Transcription keeps its longer window. Function limits are the server desk's record.
+const DEFAULT_TIMEOUT: { build: number; syllabus: number; ask: number; account?: number; upload?: number; extract?: number; transcribe?: number } = { build: 120_000, syllabus: 120_000, ask: 120_000, account: 30_000, upload: 300_000, extract: 60_000, transcribe: 300_000 };
 
 export function createApi(opts: ApiOptions): Api {
   const f: typeof fetch = opts.fetchImpl ?? ((...a) => fetch(...a));
@@ -166,9 +181,23 @@ export function createApi(opts: ApiOptions): Api {
  * server may have finished it, so those messages say what is true. Asking again returns the same set and counts once.
  */
 export function describeApiError(e: unknown, what: "build" | "syllabus" | "ask" | "account" | "extract" | "transcribe"): string {
+  if (what === "build") {
+    const retry = "Finale can't tell whether this Study Build was counted. Try again within 7 days with the material, class and exam date unchanged. After 7 days a retry may count as a new build.";
+    if (e instanceof ApiError && e.kind === "rejected") {
+      return e.status === 409 ? `${e.message} ${retry}` : e.message;
+    }
+    if (e instanceof ApiError && (e.kind === "limit" || e.kind === "unauthorized")) return e.message;
+    const detail = e instanceof ApiError && e.kind === "bad-response"
+      ? "Finale couldn't confirm the study set. The server must support build receipts."
+      : "Finale didn't get a confirmed answer from the server.";
+    return `${detail} ${retry}`;
+  }
+  if (e instanceof ApiError && e.kind === "rejected" && e.status === 409 && what !== "account") {
+    return `${e.message} Try again in a moment.`;
+  }
   if (e instanceof ApiError && e.kind === "rejected" && what !== "account") return /nothing was (uploaded or )?spent/i.test(e.message) ? e.message : `${e.message} Nothing was spent.`;
   if (what === "extract" || what === "transcribe") return describeFileError(e, what);
-  if (!(e instanceof ApiError)) return what === "account" ? "Something went wrong. Nothing was deleted. Try again." : what === "build" ? "Something went wrong. Nothing was taken from this phone. Trying again within 30 minutes does not use a second Study Build." : "Something went wrong. Nothing was spent. Try again.";
+  if (!(e instanceof ApiError)) return what === "account" ? "Something went wrong. Nothing was deleted. Try again." : "Something went wrong. Nothing was spent. Try again.";
   if (what === "account") {
     return e.kind === "unauthorized" ? "Your sign in has expired. Sign in again, then delete your account. Nothing was deleted."
       : e.kind === "unreachable" ? "Finale can't reach its server right now, so your account can't be deleted yet. Nothing was deleted. Try again when you're online."
@@ -176,19 +205,17 @@ export function describeApiError(e: unknown, what: "build" | "syllabus" | "ask" 
   }
   switch (e.kind) {
     case "unreachable":
-      return what === "build"
-        ? "Finale lost the connection before the study set came back. Nothing was taken from this phone. If the server finished it, trying again within 30 minutes brings back the same set without using another Study Build. After that, a new try is a new build. Everything you've already built still works."
-        : what === "syllabus"
-          ? "Finale can't reach its server right now, so the syllabus can't be read. You can add the dates by hand instead. No Study Build is used."
-          : "Finale can't reach its server right now, so this can't be answered. Your saved material still works.";
+      return what === "syllabus"
+        ? "Finale can't reach its server right now, so the syllabus can't be read. You can add the dates by hand instead. No Study Build is used."
+        : "Finale can't reach its server right now, so this can't be answered. Your saved material still works.";
     case "unauthorized":
       return "Finale needs you signed in for this, or your sign in has expired. Sign in, then retry. Nothing was spent.";
     case "limit":
       return "You've reached an allowance for now. Nothing was spent.";
     case "bad-response":
-      return what === "build" ? "The study set came back in a form Finale couldn't use. Nothing was taken from this phone. Trying again within 30 minutes does not use a second Study Build." : "The server sent back something Finale couldn't use. Nothing was spent. Try again in a moment.";
+      return "The server sent back something Finale couldn't use. Nothing was spent. Try again in a moment.";
     default:
-      return what === "build" ? "The server had a problem. Nothing was taken from this phone. Trying again within 30 minutes does not use a second Study Build." : "The server had a problem. Nothing was spent. Try again in a moment.";
+      return "The server had a problem. Nothing was spent. Try again in a moment.";
   }
 }
 

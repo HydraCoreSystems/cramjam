@@ -46,12 +46,16 @@ export async function readBackup(text: string, sha256: (x: string) => Promise<st
   if (typeof f.version !== "number" || f.version > BACKUP_VERSION) throw new BackupError("This backup was made by a newer version of Finale. Update the app to open it.");
   if ((await sha256(JSON.stringify(f.payload))) !== f.checksum) throw new BackupError("This backup file is damaged or was edited, so nothing was imported.");
   const p = f.payload as BackupPayload;
-  const checks = [checkCourses(p.courses), checkSrs(p.srs), checkAnswers(p.answers), checkMistakes(p.mistakes), checkMock({ active: null, reports: p.mock?.reports })];
+  const courses = checkCourses(p.courses), srs = checkSrs(p.srs), answers = checkAnswers(p.answers);
+  const mistakes = checkMistakes(p.mistakes), mock = checkMock({ active: null, reports: p.mock?.reports });
   const meta = checkMeta({ settings: p.settings, activity: p.activity, sessions: p.sessions });
-  if (meta.bad.length || meta.wholeSliceBad) throw new BackupError("This backup holds records Finale could not read, so nothing was imported.");
   const builds = Array.isArray(p.builds) ? p.builds.map(b => checkBuild(b)) : [];
-  if (!Array.isArray(p.builds) || checks.some(c => c.bad.length || c.wholeSliceBad) || builds.some(c => !c.value || c.bad.length || c.wholeSliceBad))
+  if (!Array.isArray(p.builds) || [courses, srs, answers, mistakes, mock, meta].some(c => c.bad.length || c.wholeSliceBad) || builds.some(c => !c.value || c.bad.length || c.wholeSliceBad))
     throw new BackupError("This backup holds records Finale could not read, so nothing was imported.");
-  return { ...p, settings: meta.value.settings as BackupPayload["settings"], activity: meta.value.activity, sessions: meta.value.sessions, courses: checks[0].value as BackupPayload["courses"], builds: builds.map(c => c.value as FullBuild),
-    sources: p.sources && typeof p.sources === "object" ? Object.fromEntries(Object.entries(p.sources).filter(([,v]) => typeof v === "string")) : {} };
+  // The checked records are what imports, never the raw file slices: an extra or wrong typed field that the
+  // repair checks rebuilt away cannot ride back in through a backup.
+  return { courses: courses.value, builds: builds.map(c => c.value as FullBuild),
+    sources: p.sources && typeof p.sources === "object" ? Object.fromEntries(Object.entries(p.sources).filter(([,v]) => typeof v === "string")) : {},
+    srs: srs.value, answers: answers.value, mistakes: mistakes.value, mock: { reports: mock.value.reports },
+    settings: meta.value.settings as BackupPayload["settings"], activity: meta.value.activity, sessions: meta.value.sessions };
 }

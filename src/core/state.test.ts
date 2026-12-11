@@ -56,7 +56,8 @@ describe("counter persistence used by the state layer", () => {
     h.app.failWrites = true;
     const out = await h.store.runBuild({ text: material("keychain only"), courseId: null });
     expect(out.status).toBe("error");
-    if (out.status === "error") expect(out.message).toContain("nothing was taken from this phone");
+    if (out.status === "error") expect(out.message).toContain("could not save this build request");
+    expect(h.buildCalls).toHaveLength(0);
     expect(JSON.parse(h.chain.data.get(COUNTER_KEY)!).builds).toBe(0); // no spend at all
     expect(h.store.getState().counter.builds).toBe(0);
     expect(Object.keys(h.store.getState().builds)).toHaveLength(0);
@@ -132,12 +133,12 @@ describe("sign in, honest failures, and spending only on success", () => {
     expect((await h.store.runBuild({ text: material("x"), courseId: null })).status).toBe("ok");
   });
 
-  it("an unreachable server says so plainly and spends nothing", async () => {
+  it("an unreachable server reports unknown server spend and leaves local allowance alone", async () => {
     const h = harness({ api: { build: async () => { throw new ApiError("unreachable", "x"); } } });
     await h.store.init();
     const out = await h.store.runBuild({ text: material("down"), courseId: null });
     expect(out.status).toBe("error");
-    if (out.status === "error") expect(out.message).toContain("lost the connection");
+    if (out.status === "error") expect(out.message).toContain("can't tell whether");
     expect(h.store.getState().counter.builds).toBe(0);
   });
 
@@ -163,7 +164,7 @@ describe("sign in, honest failures, and spending only on success", () => {
     const c = await h.store.confirmCourse(draftOf("BIO 201"));
     if (!c.ok) throw new Error("course");
     await h.store.runBuild({ text: material("body"), courseId: c.course.id });
-    expect(Object.keys(h.buildCalls[0]).sort()).toEqual(["courseId", "courseName", "examDate", "fingerprint", "source", "text"]);
+    expect(Object.keys(h.buildCalls[0]).sort()).toEqual(["courseId", "courseName", "examDate", "fingerprint", "requestId", "source", "text"]);
     expect(h.buildCalls[0].courseName).toBe("BIO 201");
     expect(h.buildCalls[0].examDate).toBe("2026-12-10");
     expect(h.buildCalls[0].fingerprint).toMatch(/^[0-9a-f]{64}$/);

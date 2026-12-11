@@ -18,7 +18,7 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
       <Text style={{ color: "#fff", fontSize: 18, marginBottom: 12 }}>Finale hit a problem starting up.</Text>
       <Pressable onPress={() => { void retry(); }} accessibilityRole="button"><Text style={{ color: "#fff", fontSize: 16, textDecorationLine: "underline" }}>Try again</Text></Pressable>
       <Pressable onPress={() => { void repairStored(appStorage).catch(() => []).then(() => retry()); }} accessibilityRole="button" style={{ marginTop: 18 }}><Text style={{ color: "#fff", fontSize: 16, textDecorationLine: "underline" }}>Check saved data, set aside anything unreadable, and try again</Text></Pressable>
-      <Text style={{ color: "#fff", opacity: 0.7, fontSize: 13, marginTop: 10, textAlign: "center" }}>Nothing is deleted. Anything that can't be read is kept aside.</Text>
+      <Text style={{ color: "#fff", opacity: 0.7, fontSize: 13, marginTop: 10, textAlign: "center" }}>Finale sets unreadable records aside when it can. Quarantine storage is limited.</Text>
     </View>
   );
 }

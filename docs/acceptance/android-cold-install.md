@@ -18,7 +18,7 @@ Record for every step: pass or fail, the exact words on screen if it failed, and
 | 6 | Make a Study Build from the lecture PDF | Finishes. 4 of 5 left. |
 | 7 | Make a Study Build from the .pptx | Finishes. 3 of 5 left. |
 | 8 | Free account, recording card | Reads that transcription is part of Pro, or cannot be confirmed. No recorder, no upload. Paste text instead works. (If the server affirmatively reports free audio, the recorder shows; record which you saw.) |
-| 9 | Airplane mode, start a build | A message that says the connection was lost and that trying again within 30 minutes brings back the same set without a second count. Allowance unchanged. |
+| 9 | Airplane mode, start a build | A message that says the connection was lost and that Finale cannot tell whether it counted and offers a retry within 7 days with the material, class and exam date unchanged. |
 | 10 | Force stop and reopen | Course, builds and allowance count are still there. |
 | 11 | Make another build, force stop, reopen | Remaining count equals the count before. Server counts agree. |
 | 12 | Mock exam on your own course | Uses one of two free mocks. |

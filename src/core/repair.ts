@@ -2,14 +2,17 @@ import type { Course, MockSession, Settings, FocusSession } from "./store";
 import type { Entitlement } from "./entitlement";
 import type { FullBuild } from "./build";
 import type { SrsCard } from "./srs";
-import type { Answer, Mistake, MockReport } from "./study";
+import type { Answer, Mistake, MockReport, MockResult } from "./study";
 import type { SkeletonItem } from "./syllabus";
 
 /**
  * Everything read from the phone is checked here before the app uses it. A record that is the wrong shape is set
- * aside (quarantined, never deleted) and the readable records around it are kept. A slice of the wrong type is set
- * aside whole and replaced by an empty one, so one bad value can never stop the app from opening.
+ * aside (quarantined) and the readable records around it are kept. A slice of the wrong type is set aside whole and
+ * replaced by an empty one, so one bad value can never stop the app from opening. Quarantine is bounded, honestly:
+ * the newest QUARANTINE_CAP set aside records per slice are kept, so beyond that the oldest set aside records can
+ * be dropped. Readable student data is never dropped by this cap. Screen copy must not promise "nothing is deleted".
  */
+export const QUARANTINE_CAP = 2000;
 export interface Checked<T> { value: T; bad: unknown[]; wholeSliceBad: boolean }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -45,26 +48,57 @@ export function checkCourses(raw: unknown): Checked<Course[]> {
 }
 
 const STATES = ["learning", "review", "relearning"];
+const isNonNeg = (v: unknown): v is number => isNum(v) && v >= 0;
+const isCount = (v: unknown): v is number => isNum(v) && Number.isInteger(v) && v >= 0;
+
+/**
+ * Strict constructors below rebuild every record field by field: no raw object is cast or spread, so an extra or
+ * wrong typed field in storage can never ride into the app. Enum like fields whose full allowlist lives in study.ts
+ * (answer mode, mistake reason, mock difficulty) must be non empty strings here rather than a guessed allowlist,
+ * so a value this file has not seen is kept instead of quarantining a readable record.
+ */
 export function checkSrs(raw: unknown): Checked<Record<string, SrsCard>> {
   if (!isObj(raw)) return { value: {}, bad: raw == null ? [] : [raw], wholeSliceBad: raw != null };
   const value: Record<string, SrsCard> = {}; const bad: unknown[] = [];
   for (const [k, v] of Object.entries(raw)) {
-    if (isObj(v) && isStr(v.id) && isNum(v.due) && isNum(v.stability) && isNum(v.difficulty) && isNum(v.reps) && isNum(v.lapses) && isNum(v.first) && (v.last == null || isNum(v.last)) && isStr(v.state) && STATES.includes(v.state)) value[k] = v as unknown as SrsCard;
+    // The id must be the key it is stored under, and no count or interval may be negative.
+    if (isObj(v) && v.id === k && isNonNeg(v.due) && isNonNeg(v.stability) && isNonNeg(v.difficulty) && isCount(v.reps) && isCount(v.lapses) && isNonNeg(v.first) && (v.last == null || isNonNeg(v.last)) && isStr(v.state) && STATES.includes(v.state))
+      value[k] = { id: k, due: v.due, stability: v.stability, difficulty: v.difficulty, reps: v.reps, lapses: v.lapses, first: v.first, last: (v.last ?? null) as SrsCard["last"], state: v.state as SrsCard["state"] };
     else bad.push({ [k]: v });
   }
   return { value, bad, wholeSliceBad: false };
 }
 
-export const checkAnswers = (raw: unknown): Checked<Answer[]> => list<Answer>(raw, v =>
-  isObj(v) && isStr(v.questionId) && isStr(v.topic) && typeof v.correct === "boolean" && (v.confidence === "sure" || v.confidence === "guessing") && isNum(v.at) ? (v as unknown as Answer) : null);
+export const checkAnswers = (raw: unknown): Checked<Answer[]> => list<Answer>(raw, v => {
+  if (!isObj(v) || !isStr(v.questionId) || !v.questionId || !isStr(v.topic) || typeof v.correct !== "boolean" || (v.confidence !== "sure" && v.confidence !== "guessing") || !isNonNeg(v.at)) return null;
+  if (v.mode != null && !(isStr(v.mode) && v.mode)) return null;
+  // Answers stored before the mode was recorded were drill answers; they stay readable.
+  return { questionId: v.questionId, topic: v.topic, correct: v.correct, confidence: v.confidence, at: v.at, mode: (isStr(v.mode) && v.mode ? v.mode : "drill") as Answer["mode"] };
+});
 
 export const checkMistakes = (raw: unknown): Checked<Mistake[]> => list<Mistake>(raw, v =>
-  isObj(v) && isStr(v.questionId) && isStr(v.reason) && isNum(v.missedAt) && isNum(v.retestAt) ? (v as unknown as Mistake) : null);
+  isObj(v) && isStr(v.questionId) && !!v.questionId && isStr(v.reason) && !!v.reason && isNonNeg(v.missedAt) && isNonNeg(v.retestAt)
+    ? { questionId: v.questionId, reason: v.reason as Mistake["reason"], missedAt: v.missedAt, retestAt: v.retestAt } : null);
 
 function report(v: unknown): MockReport | null {
-  if (!isObj(v) || !isStr(v.id) || !isNum(v.at) || !isNum(v.total) || !isNum(v.correct) || !isNum(v.pct) || !isNum(v.timeUsedSec) || !isNum(v.limitSec) || !Array.isArray(v.topics) || !isStrArr(v.missed)) return null;
-  const topics = v.topics.every(t => isObj(t) && isStr(t.topic) && isNum(t.total) && isNum(t.correct) && isNum(t.pct));
-  return topics ? { ...(v as unknown as MockReport), calibrationGap: isNum(v.calibrationGap) ? v.calibrationGap : 0 } : null;
+  if (!isObj(v) || !isStr(v.id) || !v.id || !isNonNeg(v.at) || !isCount(v.total) || !isCount(v.correct) || v.correct > v.total
+    || !isNum(v.pct) || v.pct < 0 || v.pct > 100 || !isNonNeg(v.timeUsedSec) || !isNonNeg(v.limitSec)
+    || !Array.isArray(v.topics) || !isStrArr(v.missed) || !(v.courseId == null || isStr(v.courseId))
+    || !(v.calibrationGap == null || isNum(v.calibrationGap))) return null;
+  const topics: MockReport["topics"] = [];
+  for (const t of v.topics) {
+    if (!isObj(t) || !isStr(t.topic) || !isCount(t.total) || !isCount(t.correct) || t.correct > t.total || !isNum(t.pct) || t.pct < 0 || t.pct > 100) return null;
+    topics.push({ topic: t.topic, total: t.total, correct: t.correct, pct: t.pct });
+  }
+  return { id: v.id, courseId: (v.courseId as string | null) ?? null, at: v.at, total: v.total, correct: v.correct, pct: v.pct,
+    timeUsedSec: v.timeUsedSec, limitSec: v.limitSec, topics, missed: [...v.missed], calibrationGap: isNum(v.calibrationGap) ? v.calibrationGap : 0 };
+}
+
+function mockResult(key: string, v: unknown): MockResult | null {
+  if (!isObj(v) || v.questionId !== key || typeof v.correct !== "boolean" || (v.confidence !== "sure" && v.confidence !== "guessing")
+    || !(v.timedOut == null || typeof v.timedOut === "boolean")
+    || !(v.response == null || isStr(v.response) || isStrArr(v.response))) return null;
+  return { questionId: key, response: (v.response ?? null) as MockResult["response"], correct: v.correct, confidence: v.confidence, timedOut: v.timedOut === true };
 }
 
 export function checkMock(raw: unknown): Checked<{ active: MockSession | null; reports: MockReport[] }> {
@@ -73,23 +107,37 @@ export function checkMock(raw: unknown): Checked<{ active: MockSession | null; r
   let active: MockSession | null = null; const bad = [...reports.bad];
   const a = raw.active;
   if (a != null) {
-    if (isObj(a) && isStr(a.id) && isStrArr(a.questionIds) && isNum(a.startedAt) && isNum(a.limitSec) && isObj(a.results) && (a.courseId == null || isStr(a.courseId))) {
-      active = { ...(a as unknown as MockSession), courseId: (a.courseId as string | null) ?? null };
+    if (isObj(a) && isStr(a.id) && !!a.id && isStrArr(a.questionIds) && a.questionIds.every(q => !!q) && isNonNeg(a.startedAt) && isNonNeg(a.limitSec)
+      && isObj(a.results) && (a.courseId == null || isStr(a.courseId)) && isStr(a.difficulty) && !!a.difficulty) {
+      // Each result is checked on its own: a null or wrong typed result is set aside, never handed to finishMock,
+      // and the rest of the mock in progress is kept. A result for a question not in this mock is set aside too.
+      const results: Record<string, MockResult> = {};
+      for (const [k, v] of Object.entries(a.results)) {
+        const r = a.questionIds.includes(k) ? mockResult(k, v) : null;
+        if (r) results[k] = r; else bad.push({ mockResult: { [k]: v } });
+      }
+      active = { id: a.id, courseId: (a.courseId as string | null) ?? null, questionIds: [...a.questionIds], startedAt: a.startedAt,
+        limitSec: a.limitSec, difficulty: a.difficulty as MockSession["difficulty"], results };
     } else bad.push(a);
   }
   return { value: { active, reports: reports.value }, bad, wholeSliceBad: false };
 }
 
 export function checkIndex(raw: unknown): Checked<string[]> {
-  return list<string>(raw, v => (isStr(v) && v ? v : null));
+  const c = list<string>(raw, v => (isStr(v) && v ? v : null));
+  const seen = new Set<string>(); const value: string[] = []; const bad = [...c.bad];
+  for (const id of c.value) { if (seen.has(id)) bad.push(id); else { seen.add(id); value.push(id); } }
+  return { value, bad, wholeSliceBad: c.wholeSliceBad };
 }
 
 /** A stored study set must have an id and readable lists. Cards and questions that are unreadable are dropped one by one. */
 export function checkBuild(raw: unknown): Checked<FullBuild | null> {
   if (!isObj(raw) || !isStr(raw.id) || !raw.id) return { value: null, bad: raw == null ? [] : [raw], wholeSliceBad: raw != null };
   const bad: unknown[] = [];
-  const keep = <T,>(v: unknown, ok: (x: Record<string, unknown>) => boolean): T[] => {
-    if (!Array.isArray(v)) return [];
+  const keep = <T,>(name: string, v: unknown, ok: (x: Record<string, unknown>) => boolean): T[] => {
+    // A list that is present but not a list is set aside whole, never silently dropped. A missing list is just empty.
+    if (v === undefined) return [];
+    if (!Array.isArray(v)) { bad.push({ [name]: v }); return []; }
     return v.filter(x => { const good = isObj(x) && ok(x); if (!good) bad.push(x); return good; }) as T[];
   };
   /** An optional source pointer is rebuilt field by field. One that is the wrong shape is dropped, and the original is set aside. */
@@ -103,22 +151,24 @@ export function checkBuild(raw: unknown): Checked<FullBuild | null> {
     if (isNum(v.end)) out.end = v.end;
     return out as unknown as FullBuild["cards"][number]["source"];
   };
-  const seenIds = new Set<string>();
-  const once = (x: Record<string, unknown>) => { const id = x.id as string; if (seenIds.has(id)) return false; seenIds.add(id); return true; };
+  // One id set per record type: a card and a question may honestly share an id, and neither drops the other.
+  // The id is claimed only after every other check passes, so a bad record never blocks a readable one with its id.
+  const onceIn = () => { const seen = new Set<string>(); return (x: Record<string, unknown>) => { const id = x.id as string; if (seen.has(id)) return false; seen.add(id); return true; }; };
+  const onceCard = onceIn(), onceQuestion = onceIn(), onceFact = onceIn(), onceLikely = onceIn();
   const QK = ["mcq", "tf", "short", "fill", "match"];
-  const cards = keep<FullBuild["cards"][number]>(raw.cards, x => isStr(x.id) && isStr(x.front) && isStr(x.back) && isStr(x.topic) && once(x))
+  const cards = keep<FullBuild["cards"][number]>("cards", raw.cards, x => isStr(x.id) && isStr(x.front) && isStr(x.back) && isStr(x.topic) && onceCard(x))
     .map(c => ({ ...c, source: pointer(c.source) }));
-  const questions = keep<FullBuild["questions"][number]>(raw.questions, x => isStr(x.id) && isStr(x.prompt) && isStr(x.answer) && isStr(x.topic) && once(x)
+  const questions = keep<FullBuild["questions"][number]>("questions", raw.questions, x => isStr(x.id) && isStr(x.prompt) && isStr(x.answer) && isStr(x.topic)
     && (x.kind == null || (isStr(x.kind) && QK.includes(x.kind)))
     && (x.options == null || isStrArr(x.options))
     && (x.pairs == null || (Array.isArray(x.pairs) && x.pairs.every(p => isObj(p) && isStr(p.left) && isStr(p.right))))
     && (x.reason == null || isStr(x.reason))
-    && (x.difficulty == null || x.difficulty === 1 || x.difficulty === 2 || x.difficulty === 3))
+    && (x.difficulty == null || x.difficulty === 1 || x.difficulty === 2 || x.difficulty === 3) && onceQuestion(x))
     .map(q => ({ ...q, source: pointer(q.source) }));
   const FK = ["formula", "date", "definition", "name", "fact"];
-  const facts = keep<FullBuild["facts"][number]>(raw.facts, x => isStr(x.id) && isStr(x.label) && isStr(x.value) && (x.kind == null || (isStr(x.kind) && FK.includes(x.kind))) && once(x))
+  const facts = keep<FullBuild["facts"][number]>("facts", raw.facts, x => isStr(x.id) && isStr(x.label) && isStr(x.value) && (x.kind == null || (isStr(x.kind) && FK.includes(x.kind))) && onceFact(x))
     .map(f => ({ ...f, source: pointer(f.source) }));
-  const likely = keep<FullBuild["likely"][number]>(raw.likely, x => isStr(x.id) && isStr(x.prompt) && (x.topic == null || isStr(x.topic)) && (x.outline == null || isStr(x.outline)) && once(x))
+  const likely = keep<FullBuild["likely"][number]>("likely", raw.likely, x => isStr(x.id) && isStr(x.prompt) && (x.topic == null || isStr(x.topic)) && (x.outline == null || isStr(x.outline)) && onceLikely(x))
     .map(l => ({ ...l, topic: isStr(l.topic) ? l.topic : "General", outline: isStr(l.outline) ? l.outline : "", source: pointer(l.source) }));
   const value: FullBuild = {
     ...(raw as unknown as FullBuild),
@@ -149,18 +199,19 @@ export function checkMeta(raw: unknown): Checked<MetaChecked> {
   } else if (e != null) bad.push({ entitlement: e });
   let proUsage: MetaChecked["proUsage"] = null;
   const p = raw.proUsage;
-  if (isObj(p) && isStr(p.month) && isNum(p.used) && p.used >= 0) proUsage = { month: p.month, used: Math.floor(p.used) }; else if (p != null) bad.push({ proUsage: p });
+  if (isObj(p) && isStr(p.month) && /^\d{4}-\d{2}$/.test(p.month) && isNum(p.used) && p.used >= 0) proUsage = { month: p.month, used: Math.floor(p.used) }; else if (p != null) bad.push({ proUsage: p });
   const activity: Record<string, number> = {};
-  if (isObj(raw.activity)) { for (const [k, v] of Object.entries(raw.activity)) { if (isNum(v)) activity[k] = v; else bad.push({ [k]: v }); } } else if (raw.activity != null) bad.push({ activity: raw.activity });
-  const sessions = list<FocusSession>(raw.sessions, v => (isObj(v) && isNum(v.at) && isNum(v.minutes) && isStr(v.goal) ? (v as unknown as FocusSession) : null));
+  if (isObj(raw.activity)) { for (const [k, v] of Object.entries(raw.activity)) { if (isNonNeg(v)) activity[k] = v; else bad.push({ [k]: v }); } } else if (raw.activity != null) bad.push({ activity: raw.activity });
+  const sessions = list<FocusSession>(raw.sessions, v => (isObj(v) && isNonNeg(v.at) && isNonNeg(v.minutes) && isStr(v.goal) ? { at: v.at, minutes: v.minutes, goal: v.goal } : null));
   bad.push(...sessions.bad);
   const settings: Partial<Settings> = {};
   if (isObj(raw.settings)) {
     const s = raw.settings;
-    if (typeof s.warmupEnabled === "boolean") settings.warmupEnabled = s.warmupEnabled;
-    if (isNum(s.warmupHour) && s.warmupHour >= 0 && s.warmupHour <= 23) settings.warmupHour = Math.floor(s.warmupHour);
-    if (isNum(s.dailyMinutes) && s.dailyMinutes > 0) settings.dailyMinutes = s.dailyMinutes;
-    if (typeof s.tourSeen === "boolean") settings.tourSeen = s.tourSeen;
+    // A bad setting is set aside like any other bad record, so the cleaned meta is written back once.
+    if (typeof s.warmupEnabled === "boolean") settings.warmupEnabled = s.warmupEnabled; else if ("warmupEnabled" in s) bad.push({ warmupEnabled: s.warmupEnabled });
+    if (isNum(s.warmupHour) && s.warmupHour >= 0 && s.warmupHour <= 23) settings.warmupHour = Math.floor(s.warmupHour); else if ("warmupHour" in s) bad.push({ warmupHour: s.warmupHour });
+    if (isNum(s.dailyMinutes) && s.dailyMinutes > 0 && s.dailyMinutes <= 1440) settings.dailyMinutes = s.dailyMinutes; else if ("dailyMinutes" in s) bad.push({ dailyMinutes: s.dailyMinutes });
+    if (typeof s.tourSeen === "boolean") settings.tourSeen = s.tourSeen; else if ("tourSeen" in s) bad.push({ tourSeen: s.tourSeen });
   } else if (raw.settings != null) bad.push({ settings: raw.settings });
   return { value: { entitlement, proUsage, activity, sessions: sessions.value, settings }, bad, wholeSliceBad: false };
 }
@@ -168,12 +219,13 @@ export function checkMeta(raw: unknown): Checked<MetaChecked> {
 export interface RepairKV {
   get<T>(key: string, fallback: T): Promise<T>;
   set(key: string, value: unknown): Promise<void>;
+  remove?(key: string): Promise<void>;
 }
 
 /**
  * The safe path for a startup crash. Every stored slice is checked, the unreadable records are copied under a
- * quarantine key (so nothing is lost), and the cleaned slice is written back. Readable data is kept as it is.
- * Returns the names of slices that needed repair. Never deletes anything.
+ * quarantine key, and the cleaned slice is written back. Readable data is kept as it is.
+ * Returns the names of slices that needed repair. Quarantine keeps the newest QUARANTINE_CAP records per slice.
  */
 export async function repairStored(kv: RepairKV): Promise<string[]> {
   const fixed: string[] = [];
@@ -183,7 +235,7 @@ export async function repairStored(kv: RepairKV): Promise<string[]> {
     if (!c.bad.length && !c.wholeSliceBad) return c.value;
     fixed.push(name);
     const before = await kv.get<unknown[]>(`cj.v1.quarantine.${name}`, []);
-    await kv.set(`cj.v1.quarantine.${name}`, [...(Array.isArray(before) ? before : []), ...c.bad].slice(-200));
+    await kv.set(`cj.v1.quarantine.${name}`, [...(Array.isArray(before) ? before : []), ...c.bad].slice(-QUARANTINE_CAP));
     await kv.set(key, name === "meta" ? raw && isObj(raw) ? cleanMeta(raw, c.value as MetaChecked) : {} : c.value);
     return c.value;
   };
@@ -195,15 +247,33 @@ export async function repairStored(kv: RepairKV): Promise<string[]> {
   await one("cj.v1.mock", "mock", checkMock);
   const index = await one("cj.v1.builds", "builds", checkIndex);
   const keep: string[] = [];
+  const setAside = async (name: string, records: unknown[]) => {
+    if (!records.length) return;
+    const before = await kv.get<unknown[]>(`cj.v1.quarantine.${name}`, []);
+    await kv.set(`cj.v1.quarantine.${name}`, [...(Array.isArray(before) ? before : []), ...records].slice(-QUARANTINE_CAP));
+  };
   for (const id of index) {
     const raw = await kv.get<unknown>(`cj.v1.build.${id}`, null);
     const c = checkBuild(raw);
+    // Same rule as launch: a set stored under one id that says it is another is set aside, not trusted.
+    if (c.value && c.value.id !== id) { c.bad.push(c.value); c.value = null; }
     if (c.value) {
       keep.push(id);
-      if (c.bad.length) { fixed.push(`build.${id}`); await kv.set(`cj.v1.quarantine.build.${id}`, c.bad); await kv.set(`cj.v1.build.${id}`, c.value); }
-    } else { fixed.push(`build.${id}`); await kv.set(`cj.v1.quarantine.build.${id}`, [raw]); }
+      if (c.bad.length) { fixed.push(`build.${id}`); await setAside(`build.${id}`, c.bad); await kv.set(`cj.v1.build.${id}`, c.value); }
+    } else {
+      fixed.push(`build.${id}`);
+      // A missing set has nothing to set aside; its index entry simply goes. Anything present is merged into
+      // quarantine, never written over what an earlier repair set aside.
+      if (raw != null) await setAside(`build.${id}`, c.bad.length ? c.bad : [raw]);
+    }
   }
   if (keep.length !== index.length) await kv.set("cj.v1.builds", keep);
+  for (const id of keep) {
+    const src = await kv.get<unknown>(`cj.v1.src.${id}`, null);
+    if (src == null || typeof src === "string") continue;
+    fixed.push(`src.${id}`); await setAside(`src.${id}`, [src]);
+    if (kv.remove) await kv.remove(`cj.v1.src.${id}`); else await kv.set(`cj.v1.src.${id}`, "");
+  }
   return fixed;
 }
 

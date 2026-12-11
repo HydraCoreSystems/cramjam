@@ -9,6 +9,7 @@ import { Body, Btn, Field, H1, Kicker, Label, Note, Screen } from "../components
 import { FREE_COURSES, counterNow } from "../core/counter";
 import { SyllabusDraft, draftProblems, draftWarnings, parseSyllabus, syllabusTextLocked } from "../core/syllabus";
 import { fromFile, fromPhoto } from "../services/intake";
+import { DoorHost, finishSignIn, runDoor } from "../core/doors";
 import { useApp } from "../state/AppProvider";
 import { C } from "../theme";
 import * as Crypto from "expo-crypto";
@@ -29,6 +30,8 @@ export default function Course() {
   const [needSignIn, setNeedSignIn] = useState(false);
   /** The file job that needed an account. Signing in runs it again with the same file. */
   const pending = useRef<null | (() => Promise<Awaited<ReturnType<typeof fromFile>>>)>(null);
+  /** The exact syllabus text waiting for an account, so sign in retries the same job, not whatever the box holds later. */
+  const readJob = useRef<null | string>(null);
   const free = !store.isPro();
   /** This month's free courses are used up. The count starts over when a new month begins. */
   const warnings = draft ? draftWarnings(draft, now, text) : [];
@@ -45,13 +48,20 @@ export default function Course() {
     setSource(r.label);
   };
 
-  const read = async () => {
+  const door: DoorHost = {
+    isSignedIn: () => store.isSignedIn(),
+    needSignIn: (job, notice) => { pending.current = job; setNeedSignIn(true); setMessage(notice); },
+    result: r => void take(r),
+  };
+
+  const read = async (snapshot?: string) => {
+    const jobText = snapshot ?? text;
     setMessage(null);
-    if (!(await store.isSignedIn())) { setNeedSignIn(true); return; }
+    if (!(await store.isSignedIn())) { readJob.current = jobText; setNeedSignIn(true); return; }
     setNeedSignIn(false);
     setPhase("parsing");
-    const out = await store.parseSyllabusText(text);
-    if (!out.ok && out.needsSignIn) { setNeedSignIn(true); setPhase("input"); return; }
+    const out = await store.parseSyllabusText(jobText);
+    if (!out.ok && out.needsSignIn) { readJob.current = jobText; setNeedSignIn(true); setPhase("input"); return; }
     setDraft(out.draft);
     if (!out.ok) setMessage(out.message);
     else {
@@ -107,10 +117,11 @@ export default function Course() {
       <Body>Upload it free. Confirm every date and weight before Finale creates your course.</Body>
       {hasCourse && free ? <Note tone="info">You have used your two free courses this month. They refill when a new month starts. You can read another syllabus, but saving it as a new course needs Finale Pro until then.</Note> : null}
       <Card title="DROP IN YOUR SYLLABUS" accent={C.yellow}>
-        <Btn label="CHOOSE A FILE" onPress={async () => take(await fromFile())} />
+        <Btn label="PDF OR POWERPOINT (NEEDS SIGN IN)" onPress={() => void runDoor(door, true, () => fromFile("remote"))} />
+        <Btn kind="ghost" label="TEXT FILE, WORD FILE OR SCREENSHOT" onPress={() => void runDoor(door, false, () => fromFile("local"))} />
         <Btn kind="violet" label="TAKE A PHOTO" onPress={async () => take(await fromPhoto("camera"))} />
         <Btn kind="ghost" label="PHOTOS FROM YOUR LIBRARY" onPress={async () => take(await fromPhoto("library"))} />
-        <Body>Text files, Word files and photos are read on your device. A PDF or PowerPoint (.pptx) file is sent to Finale's server so the text can be read out of it, then thrown away. Reading a syllabus never uses a Study Build. Using Google Slides? Export it as a PDF or PPTX first.</Body>
+        <Body>Text files, Word files and photos are read on your device. A PDF or PowerPoint (.pptx) file is sent to Finale's server for temporary processing. Reading a syllabus never uses a Study Build. Using Google Slides? Export it as a PDF or PPTX first.</Body>
       </Card>
       {message ? <Note tone="warn">{message}</Note> : null}
       <Card title="OR PASTE THE TEXT">
@@ -118,15 +129,17 @@ export default function Course() {
         {source ? <Label>{`LOADED: ${source.toUpperCase()} (VIEW ONLY)`}</Label> : null}
         {locked ? <Body>This is your professor's document, so it can't be edited here. Choose another file to replace it, or remove it to paste your own text.</Body> : null}
         {locked ? <Btn kind="ghost" small label="REMOVE THIS FILE, PASTE INSTEAD" onPress={() => { setText(""); setSource(""); }} /> : null}
-        <Btn label="READ MY SYLLABUS" onPress={read} disabled={!ready} />
+        <Btn label="READ MY SYLLABUS" onPress={() => void read()} disabled={!ready} />
         {!ready && text.length > 0 ? <Body>That looks short. Paste the whole syllabus for the best result.</Body> : null}
       </Card>
-      <Note tone="info" title="WHERE YOUR SYLLABUS GOES">The text of your syllabus is sent to Finale's AI service to find the dates and weights. It is processed for that request and not kept on our server afterward.</Note>
+      <Note tone="info" title="WHERE YOUR SYLLABUS GOES">The text of your syllabus is sent to Finale's AI service to find the dates and weights. Reading a syllabus creates no Study Build request record. Finale keeps a durable server request record for 7 days when you generate a Study Build. Monthly usage counts are stored separately. A PDF or PowerPoint file is uploaded temporarily for that one job and Finale attempts to delete the uploads after processing. Failed or abandoned uploads can remain until cleanup.</Note>
       {needSignIn ? <SignIn why="Finale's AI reads your syllabus on its server, and the server has to know whose allowance it is, so it needs your account first. Reading a syllabus still never uses a Study Build." onDone={() => {
-        setNeedSignIn(false);
         const job = pending.current; pending.current = null;
-        if (job) { setMessage(null); void job().then(take); return; }
-        setMessage(text.trim().length >= 40 ? null : "Signed in. Now choose your syllabus file again."); if (text.trim().length >= 40) void read();
+        const snap = readJob.current; readJob.current = null;
+        setNeedSignIn(false);
+        if (job) { setMessage(null); void finishSignIn(door, job); return; }
+        if (snap !== null) { setMessage(null); void read(snap); return; }
+        setMessage("Signed in. Now choose your syllabus file again.");
       }} /> : null}
       <Btn kind="ghost" label="ADD THE DATES BY HAND INSTEAD (NO SIGN IN)" onPress={byHand} />
     </Screen>
