@@ -1,6 +1,6 @@
 # Android cold install acceptance pass
 
-Build under test: the Android build named in docs/build-reports/build-v10-audit.md (versionCode 10, package com.gatheringmoss.cramjam, signed sideload APK `finale-10.apk`).
+Build under test: the Android build named in docs/build-reports/build-v10-audit.md (versionCode 11, package com.gatheringmoss.cramjam, signed sideload APK `finale-11.apk`).
 Server under test: cramjam-server with PR 5 (branch audit-server-fixes) merged and deployed, Blob and KV attached, GOOGLE_PLAY_SERVICE_ACCOUNT_JSON set and the service account granted in Play Console (by name only, set outside chat).
 Phone: a real Android phone with a Google account that is also a license tester. Uninstall any earlier Finale first (a Play copy is signed with a different key).
 
@@ -8,7 +8,7 @@ Record, for every step: pass or fail, the exact words on screen if it failed, an
 
 | # | Step | Expected |
 |---|------|----------|
-| 1 | Install `finale-10.apk`, open it | Welcome tour, then home. No sign in prompt yet. |
+| 1 | Install `finale-11.apk`, open it | Welcome tour, then home. No sign in prompt yet. |
 | 2 | Open the sample class, answer a few questions, take a sample mock | Everything is labeled sample. Home still reads empty, no readiness, no streak, no plan, no reminders, allowance still 5 of 5 and 2 of 2 mocks. |
 | 3 | Add a course, choose the syllabus PDF | The sign in card appears in place. Sign in with Google. Without choosing the file again, the same file is read and a draft appears within about 60 seconds. No Study Build spent. |
 | 4 | Check every date and weight against the PDF, fix any wrong one, save | Course exists with the countdown and plan. |
