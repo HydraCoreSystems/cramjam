@@ -120,7 +120,7 @@ describe("the permission gate in the AAB verifier", () => {
   it.each([
     "android.permission.READ_EXTERNAL_STORAGE", "android.permission.DUMP", "com.google.android.c2dm.permission.RECEIVE",
     "com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE", "com.sec.android.provider.badge.permission.READ",
-    "me.everything.badger.permission.BADGE_COUNT_WRITE", "com.huawei.android.launcher.permission.CHANGE_BADGE", "android.permission.USE_BIOMETRIC",
+    "android.permission.WAKE_LOCK", "me.everything.badger.permission.BADGE_COUNT_WRITE", "com.huawei.android.launcher.permission.CHANGE_BADGE", "android.permission.USE_BIOMETRIC",
   ])("fails when %s is requested", p => {
     const r = run(manifest([...good, p]));
     expect(r.status).toBe(1);
@@ -129,6 +129,6 @@ describe("the permission gate in the AAB verifier", () => {
   it("a permission in the app's own namespace other than the androidx one fails", () => { expect(run(manifest([...good, "com.gatheringmoss.cramjam.SOMETHING"])).status).toBe(1); });
   it("app.json blocks every removed permission so the merged manifest drops it", () => {
     const blocked: string[] = JSON.parse(require("node:fs").readFileSync("app.json", "utf8")).expo.android.blockedPermissions;
-    for (const p of ["android.permission.READ_EXTERNAL_STORAGE", "com.google.android.c2dm.permission.RECEIVE", "com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE", "me.everything.badger.permission.BADGE_COUNT_READ", "com.oppo.launcher.permission.WRITE_SETTINGS", "android.permission.DUMP"]) expect(blocked).toContain(p);
+    for (const p of ["android.permission.WAKE_LOCK", "android.permission.READ_EXTERNAL_STORAGE", "com.google.android.c2dm.permission.RECEIVE", "com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE", "me.everything.badger.permission.BADGE_COUNT_READ", "com.oppo.launcher.permission.WRITE_SETTINGS", "android.permission.DUMP"]) expect(blocked).toContain(p);
   });
 });

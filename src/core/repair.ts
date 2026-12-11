@@ -169,7 +169,7 @@ export function checkBuild(raw: unknown): Checked<FullBuild | null> {
     && (x.difficulty == null || x.difficulty === 1 || x.difficulty === 2 || x.difficulty === 3) && onceQuestion(x))
     .map(q => withSource({
       id: q.id, topic: q.topic, prompt: q.prompt, answer: q.answer,
-      ...(q.kind != null ? { kind: q.kind } : {}), ...(q.options != null ? { options: q.options } : {}), ...(q.pairs != null ? { pairs: q.pairs } : {}),
+      ...(q.kind != null ? { kind: q.kind } : {}), ...(q.options != null ? { options: q.options } : {}), ...(q.pairs != null ? { pairs: (q.pairs as { left: string; right: string }[]).map(x => ({ left: x.left, right: x.right })) } : {}),
       ...(q.reason != null ? { reason: q.reason } : {}), ...(q.difficulty != null ? { difficulty: q.difficulty } : {}),
     }, pointer(q.source)));
   const FK = ["formula", "date", "definition", "name", "fact"];

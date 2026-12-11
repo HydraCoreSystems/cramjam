@@ -24,3 +24,14 @@ describe("release hygiene in the shipped source", () => {
     expect(users).toEqual(["app/focus.tsx"]);
   });
 });
+
+describe("why WAKE_LOCK is blocked", () => {
+  it("no shipped source registers for push, so the only library that wanted a wake lock is never used", () => {
+    for (const f of shipped) expect(readFileSync(f, "utf8"), f).not.toMatch(/PushToken|registerForPush|getExpoPushToken|getDevicePushToken|FirebaseMessaging/);
+  });
+  it("reminders are local alarms and the app config blocks the wake lock permission", () => {
+    const cfg = JSON.parse(readFileSync("app.json", "utf8")).expo.android.blockedPermissions as string[];
+    expect(cfg).toContain("android.permission.WAKE_LOCK");
+    expect(cfg).toContain("com.google.android.c2dm.permission.RECEIVE");
+  });
+});

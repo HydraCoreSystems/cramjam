@@ -1,9 +1,9 @@
-# Android cold install acceptance pass, versionCode 15
+# Android cold install acceptance pass, versionCode 16
 
 Two installs are needed, because Google Play Billing only works in a copy Google Play installed, and a sideloaded copy is signed differently.
 
-Part A uses the signed sideload APK `finale-15.apk` from the same workflow run, with any earlier Finale uninstalled. Part B uses the same version from a Play internal testing track, installed on a phone whose Google account is a license tester.
-Server under test: cramjam-server with PR 5 (branch audit-server-fixes, head aeaf106ea0d97f656bf9f3c23a30df101a35562e or later) merged and deployed and read back BEFORE this pass, because the v14 app refuses a build answer that has no server receipt, Blob and KV attached, GOOGLE_PLAY_SERVICE_ACCOUNT_JSON set and granted in Play Console (by name only, set outside chat).
+Part A uses the signed sideload APK `finale-16.apk` from the same workflow run, with any earlier Finale uninstalled. Part B uses the same version from a Play internal testing track, installed on a phone whose Google account is a license tester.
+Server under test: cramjam-server with PR 5 (branch audit-server-fixes, head 5b1a7bf187c442e7ff00118c72ab603a90e7d263 or later) merged and deployed and read back BEFORE this pass, because the v14 app refuses a build answer that has no server receipt, Blob and KV attached, GOOGLE_PLAY_SERVICE_ACCOUNT_JSON set and granted in Play Console (by name only, set outside chat).
 Record for every step: pass or fail, the exact words on screen if it failed, and seconds taken. Test files: one real syllabus PDF with dates and weights, one lecture PDF, one .pptx deck, one 2 to 5 minute lecture recording.
 
 ## Part A, sideload APK, signed out at the start
@@ -20,6 +20,7 @@ Record for every step: pass or fail, the exact words on screen if it failed, and
 | 8 | Free account, recording card | Reads that transcription is part of Pro, or cannot be confirmed. No recorder, no upload. Paste text instead works. (If the server affirmatively reports free audio, the recorder shows; record which you saw.) |
 | 9 | Airplane mode on, start a build | The send fails before reaching the server. Finale says the connection failed and keeps the request for a retry within 7 days with the material, class and exam date unchanged. Counts do not move. This step does NOT prove a lost answer. A lost answer needs the next row. |
 | 9b | Lost answer: start a build on normal data, then force stop the app within two seconds of tapping, reopen, open the same material and build again | The retry reuses the same request. The desk reads the server count: it grew by exactly one for the two attempts together, and the phone count matches it. |
+| 10b | Reminders without the wake lock permission: in Settings turn study reminders on, set one for two minutes ahead, close the app (swipe away), lock the phone | The reminder notification still appears on time. Record the time it was due and the time it showed. If it is late or missing, say so. This is the only device check of the WAKE_LOCK removal. |
 | 10 | Force stop and reopen | Course, builds and allowance count are still there. |
 | 11 | Write down the allowance shown now (call it N left). Make another build, then force stop and reopen | The allowance is N minus 1, shown the same before and after the restart. The desk reads the server count and it equals the phone's used count. |
 | 12 | Mock exam on your own course | Uses one of two free mocks. |
@@ -39,4 +40,4 @@ Use one Google account that is a license tester, signed into Play on the phone a
 
 The one step only Phil can do: steps 14 to 16, because they need his Google license tester account and a real Play Billing session.
 
-Pass means steps 1 to 7, 9 to 16, 9b, 16b AND 17 all pass, and step 8 records which behavior was seen. Step 17 is part of the pass, not an extra. The session that built this had no phone and did not run any of it. The tests behind it are record evidence, not a phone pass.
+Pass means steps 1 to 7, 9 to 16, 9b, 10b, 16b AND 17 all pass, and step 8 records which behavior was seen. Step 17 is part of the pass, not an extra. The session that built this had no phone and did not run any of it. The tests behind it are record evidence, not a phone pass.

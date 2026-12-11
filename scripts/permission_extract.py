@@ -26,7 +26,7 @@ except ET.ParseError as e:
 ALLOWED = [
     "android.permission.ACCESS_NETWORK_STATE", "android.permission.CAMERA", "android.permission.INTERNET",
     "android.permission.POST_NOTIFICATIONS", "android.permission.RECEIVE_BOOT_COMPLETED", "android.permission.RECORD_AUDIO",
-    "android.permission.VIBRATE", "android.permission.WAKE_LOCK", "com.android.vending.BILLING",
+    "android.permission.VIBRATE", "com.android.vending.BILLING",
 ]
 if len(sys.argv) >= 3 and sys.argv[1] == "--gate":
     # Every requested permission, in any namespace, must be on the list. One line per offender, exit 1 if any.

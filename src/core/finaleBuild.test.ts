@@ -245,3 +245,12 @@ describe("stricter repair", () => {
     expect(out.bad).toHaveLength(2);
   });
 });
+
+describe("question pairs are rebuilt too", () => {
+  it("extra fields inside a match pair are dropped", async () => {
+    const { checkBuild } = await import("./repair");
+    const out = checkBuild({ id: "s2", title: "t", summary: "s", cards: [], facts: [], likely: [],
+      questions: [{ id: "m1", topic: "t", prompt: "p", answer: "a", kind: "match", pairs: [{ left: "a", right: "b", evil: { x: 1 }, n: 5 }] }] });
+    expect(JSON.stringify(out.value?.questions[0].pairs)).toBe('[{"left":"a","right":"b"}]');
+  });
+});

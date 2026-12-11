@@ -37,11 +37,13 @@ printf '%s\n' "$MANIFEST" | grep -n "DUMP" || echo "  (none)"
 #                                    restart; expo-notifications reschedules them from this receiver, and the app also
 #                                    resyncs them at every launch (AppStore.init calls syncNotifications)
 #   VIBRATE                          the vibration on a reminder notification (expo-notifications channel setup)
-#   WAKE_LOCK                        held by the notification alarm receiver while a reminder is posted. Blocking it risks
-#                                    a SecurityException at delivery, so it stays. Not proved on a device in this build.
+#   (WAKE_LOCK is NOT allowed and is blocked in app.json. The only source in the merged manifest was
+#    firebase-messaging, which is used for push only. Finale sends and receives no push and requests no push token.
+#    Its reminders use AlarmManager, which wakes the device without this permission, and the focus timer uses the
+#    keep screen on window flag, which needs none. The gate below fails the build if it comes back.)
 #   com.android.vending.BILLING      Google Play Billing for the plans and Boost packs (src/services/iap.ts)
 #   <package>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION   androidx's own signature permission, not a request to the user
-# Removed and now failing the check if they come back: legacy storage read and write (the photo library uses the system
+# Removed and now failing the check if they come back: wake lock, legacy storage read and write (the photo library uses the system
 # picker), cloud messaging (Finale sends no push), install referrer, every launcher badge permission, biometric,
 # fingerprint, DUMP, overlay and audio settings.
 GATE_OUT="$(printf '%s\n' "$MANIFEST" | python3 "$(dirname "$0")/permission_extract.py" --gate "$WANT_PKG" || true)"

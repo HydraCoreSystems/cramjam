@@ -11,11 +11,11 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.gatheringmoss.cramjam",
       "usesAppleSignIn": true,
-      "buildNumber": "20"
+      "buildNumber": "21"
     },
     "android": {
       "package": "com.gatheringmoss.cramjam",
-      "versionCode": 15,
+      "versionCode": 16,
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.MODIFY_AUDIO_SETTINGS",
@@ -24,6 +24,7 @@
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.READ_APP_BADGE",
         "android.permission.DUMP",
+        "android.permission.WAKE_LOCK",
         "android.permission.READ_EXTERNAL_STORAGE",
         "com.google.android.c2dm.permission.RECEIVE",
         "com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE",
