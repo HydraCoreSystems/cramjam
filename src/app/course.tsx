@@ -25,6 +25,8 @@ export default function Course() {
   const [message, setMessage] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [draft, setDraft] = useState<SyllabusDraft | null>(null);
+  /** The exact text this draft was read from. Warnings compare against it, never against whatever the box holds later. */
+  const [draftText, setDraftText] = useState("");
   const [problems, setProblems] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [needSignIn, setNeedSignIn] = useState(false);
@@ -34,7 +36,7 @@ export default function Course() {
   const readJob = useRef<null | string>(null);
   const free = !store.isPro();
   /** This month's free courses are used up. The count starts over when a new month begins. */
-  const warnings = draft ? draftWarnings(draft, now, text) : [];
+  const warnings = draft ? draftWarnings(draft, now, draftText) : [];
   const hasCourse = counterNow(state.counter, now).courses >= FREE_COURSES;
 
   const take = async (r: Awaited<ReturnType<typeof fromFile>>) => {
@@ -62,7 +64,7 @@ export default function Course() {
     setPhase("parsing");
     const out = await store.parseSyllabusText(jobText);
     if (!out.ok && out.needsSignIn) { readJob.current = jobText; setNeedSignIn(true); setPhase("input"); return; }
-    setDraft(out.draft);
+    setDraft(out.draft); setDraftText(jobText);
     if (!out.ok) setMessage(out.message);
     else {
       setNotice(out.draft.items.length ? `${out.draft.items.length} items found.${out.dropped ? ` ${out.dropped} unreadable lines were skipped.` : ""}${out.truncated ? " Only the first part of a very long syllabus was read." : ""}` : "The reader found nothing it could use. Add what you know by hand.");
@@ -70,7 +72,7 @@ export default function Course() {
     setPhase("review");
   };
 
-  const byHand = () => { setDraft(parseSyllabus("").draft); setNotice(null); setPhase("review"); };
+  const byHand = () => { setDraft(parseSyllabus("").draft); setDraftText(""); setNotice(null); setPhase("review"); };
 
   const save = async () => {
     if (!draft) return;

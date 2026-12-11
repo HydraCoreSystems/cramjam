@@ -148,3 +148,67 @@ describe("Finale landing wiring", () => {
     expect(checked.bad).toHaveLength(2);
   });
 });
+
+describe("journaled spend recovery", () => {
+  const seed = async (spend: object, userId: string | null | undefined, boosts: number) => {
+    const a = harness();
+    await a.store.init();
+    const made = await a.store.runBuild(input("journaled"));
+    if (made.status !== "ok") throw new Error("seed build failed");
+    const build = made.build;
+    const meta = await a.app.get<Record<string, unknown>>("cj.v1.meta", {});
+    await a.app.set("cj.v1.meta", { ...meta, entitlement: { tier: "free", until: null, boosts, redeemed: [] } });
+    const job = { requestId: "journal-request-1", id: build.id, fingerprint: "f", courseId: null, examDate: null, startedAt: a.deps.now?.() ?? Date.now(), spend, ...(userId === undefined ? {} : { userId }) };
+    await a.app.set(pendingKey, { k1: job });
+    return { a, build };
+  };
+
+  it("never clamps a later purchase down to an old Boost target", async () => {
+    const { a } = await seed({ source: "boost", month: "2026-11", target: 9, before: 10 }, "apple-user-1", 12);
+    const b = harness({ app: a.app, chain: a.chain });
+    await b.store.init();
+    await b.store.runBuild(input("another"));
+    expect(b.store.getState().entitlement.boosts).toBe(12);
+  });
+
+  it("applies the journaled Boost target when the balance is still what it was", async () => {
+    const { a } = await seed({ source: "boost", month: "2026-11", target: 9, before: 10 }, "apple-user-1", 10);
+    const b = harness({ app: a.app, chain: a.chain });
+    await b.store.init();
+    await b.store.runBuild(input("another"));
+    expect(b.store.getState().entitlement.boosts).toBe(9);
+  });
+
+  it("leaves another account's journaled spend alone", async () => {
+    const { a } = await seed({ source: "boost", month: "2026-11", target: 9, before: 10 }, "someone-else", 10);
+    const b = harness({ app: a.app, chain: a.chain });
+    await b.store.init();
+    await b.store.runBuild(input("another"));
+    expect(b.store.getState().entitlement.boosts).toBe(10);
+    expect(Object.values(await b.app.get<Record<string, unknown>>(pendingKey, {}))).toHaveLength(1);
+  });
+
+  it("sets aside a damaged pending entry at launch and keeps the good one", async () => {
+    const { a } = await seed({ source: "boost", month: "2026-11", target: 9, before: 10 }, "apple-user-1", 10);
+    const pend = await a.app.get<Record<string, unknown>>(pendingKey, {});
+    await a.app.set(pendingKey, { ...pend, junk: { requestId: 5 } });
+    const b = harness({ app: a.app, chain: a.chain });
+    await b.store.init();
+    expect(b.store.getState().repaired).toContain("pendingBuilds");
+    expect(Object.keys(await b.app.get<Record<string, unknown>>(pendingKey, {}))).toEqual(["k1"]);
+  });
+});
+
+describe("screen wiring for v14", () => {
+  const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
+  it("the audio copy says Finale attempts to delete, never that it is removed when processed", () => {
+    const t = read("../app/build.tsx");
+    expect(t).not.toMatch(/removed when that job is processed/);
+    expect(t).toMatch(/attempts to delete it after processing/);
+  });
+  it("syllabus warnings read the snapshot the draft was made from, not the live box", () => {
+    const t = read("../app/course.tsx");
+    expect(t).toMatch(/draftWarnings\(draft, now, draftText\)/);
+    expect(t).not.toMatch(/draftWarnings\(draft, now, text\)/);
+  });
+});

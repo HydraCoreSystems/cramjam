@@ -112,7 +112,7 @@ export default function Build() {
           }}
         />
         <Btn kind="ghost" label="PICK AN AUDIO FILE" busy={busyAudio} onPress={async () => { setBusyAudio(true); await runDoor(door, true, () => fromAudioFile(tier)); setBusyAudio(false); }} />
-        <Body>A recording is uploaded temporarily to Finale's server to be turned into text and removed when that job is processed. Only the text stays on this device. Transcribing never uses a Study Build, and it can take a minute or two. mp3, m4a, wav, mp4 and webm files work, up to 60 minutes or 25 MB each.</Body>
+        <Body>A recording is uploaded temporarily to Finale's server to be turned into text, and Finale attempts to delete it after processing. A failed or abandoned upload can remain until cleanup. The text it produces stays on this device. Transcribing never uses a Study Build, and it can take a minute or two. mp3, m4a, wav, mp4 and webm files work, up to 60 minutes or 25 MB each.</Body>
         </>)}
       </Card>
       <Card title="PASTE TEXT">

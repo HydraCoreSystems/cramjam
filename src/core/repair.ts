@@ -171,7 +171,6 @@ export function checkBuild(raw: unknown): Checked<FullBuild | null> {
   const likely = keep<FullBuild["likely"][number]>("likely", raw.likely, x => isStr(x.id) && isStr(x.prompt) && (x.topic == null || isStr(x.topic)) && (x.outline == null || isStr(x.outline)) && onceLikely(x))
     .map(l => ({ ...l, topic: isStr(l.topic) ? l.topic : "General", outline: isStr(l.outline) ? l.outline : "", source: pointer(l.source) }));
   const value: FullBuild = {
-    ...(raw as unknown as FullBuild),
     id: raw.id, title: isStr(raw.title) ? raw.title : "Study set", summary: isStr(raw.summary) ? raw.summary : "", hash: isStr(raw.hash) ? raw.hash : raw.id,
     fingerprint: isStr(raw.fingerprint) ? raw.fingerprint : raw.id,
     courseId: isStr(raw.courseId) ? raw.courseId : null, courseName: isStr(raw.courseName) ? raw.courseName : "",
@@ -179,6 +178,21 @@ export function checkBuild(raw: unknown): Checked<FullBuild | null> {
     origin: raw.origin === "imported" || raw.origin === "sample" ? raw.origin : "generated",
     cards, questions, facts, likely,
   };
+  return { value, bad, wholeSliceBad: false };
+}
+
+/** The kept record of Study Builds that were started and not finished. Each entry must be a complete, plausible job. */
+export function checkPending(raw: unknown): Checked<Record<string, unknown>> {
+  if (raw == null) return { value: {}, bad: [], wholeSliceBad: false };
+  if (!isObj(raw)) return { value: {}, bad: [raw], wholeSliceBad: true };
+  const value: Record<string, unknown> = {}; const bad: unknown[] = [];
+  const spendOk = (s: unknown) => s === undefined || (isObj(s) && (s.source === "free" || s.source === "pro" || s.source === "boost") && isStr(s.month) && isNum(s.target) && s.target >= 0 && (s.before === undefined || (isNum(s.before) && s.before >= 0)));
+  for (const [k, v] of Object.entries(raw)) {
+    const ok = isObj(v) && isStr(v.requestId) && /^[A-Za-z0-9_-]{8,80}$/.test(v.requestId) && isStr(v.id) && isStr(v.fingerprint)
+      && (v.courseId === null || isStr(v.courseId)) && (v.examDate === null || isStr(v.examDate)) && isNum(v.startedAt)
+      && (v.userId === undefined || v.userId === null || isStr(v.userId)) && spendOk(v.spend);
+    if (ok) value[k] = v; else bad.push({ [k]: v });
+  }
   return { value, bad, wholeSliceBad: false };
 }
 

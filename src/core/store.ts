@@ -10,7 +10,7 @@ import { Entitlement, NO_ENTITLEMENT, ActiveSubLike, PurchaseLike, PurchaseOutco
 import { DailyNotification, PlannedNotification, planDailyNotifications, planDatedNotifications } from "./notifPlan";
 import { upcomingTests } from "./plan";
 import { BackupError, exportBackup, readBackup } from "./backup";
-import { QUARANTINE_CAP, checkAnswers, checkBuild, checkCourses, checkIndex, checkMeta, checkMistakes, checkMock, checkSrs, type Checked } from "./repair";
+import { QUARANTINE_CAP, checkAnswers, checkBuild, checkPending, checkCourses, checkIndex, checkMeta, checkMistakes, checkMock, checkSrs, type Checked } from "./repair";
 import { MAX_BUILD_CHARS, MAX_SYLLABUS_CHARS, MIN_BUILD_CHARS, capText } from "./limits";
 import { chunkText, topChunks } from "./retrieve";
 import { Rating, SrsCard, reviewCard, reviewNew } from "./srs";
@@ -104,10 +104,13 @@ export const initialState = (now: number): AppState => ({
   serverLimits: null,
 });
 
-type BuildSpend = { source: "free" | "pro" | "boost"; month: string; target: number };
+/** `before` is the Boost balance when the spend was journaled. It is only used to tell "not yet applied" from "something else changed the balance since". */
+type BuildSpend = { source: "free" | "pro" | "boost"; month: string; target: number; before?: number };
 type PendingBuild = {
   requestId: string; id: string; fingerprint: string; courseId: string | null;
   examDate: string | null; startedAt: number; spend?: BuildSpend;
+  /** The account this job belongs to. A job from another account is never recovered or spent here. */
+  userId?: string | null;
 };
 const BUILD_RETRY_WINDOW = 7 * 24 * 60 * 60 * 1000;
 
@@ -212,6 +215,14 @@ export class AppStore {
     const mistakes = await take("mistakes", checkMistakes(mistakesRaw));
     const mock = await take("mock", checkMock(mockRaw));
     const index = await take("builds", checkIndex(indexRaw));
+    // The record of unfinished builds is checked at launch like every other slice. A damaged entry is set aside and
+    // the rest are kept, so a good journaled spend is never lost to a bad neighbor.
+    const pendingRaw = await kv.get<unknown>(K.pendingBuilds, null);
+    const pendingChecked = checkPending(pendingRaw);
+    if (pendingChecked.bad.length || pendingChecked.wholeSliceBad) {
+      repaired.push("pendingBuilds");
+      if (await this.quarantine("pendingBuilds", pendingChecked.bad)) await this.d.kv.set(K.pendingBuilds, pendingChecked.value).catch(() => undefined);
+    }
     const loaded = await Promise.all(index.map(async id => {
       const c = checkBuild(await kv.get<unknown>(K.build(id), null));
       // A set stored under one id that says it is another is set aside, not trusted under either name.
@@ -470,8 +481,11 @@ export class AppStore {
       const id = (await this.d.sha256(`${fingerprint(capped.text)}\n${courseId ?? ""}\n${examDate ?? ""}`)).slice(0, 12);
       const signedIn = await this.signedIn();
       const key = await this.d.sha256(JSON.stringify([this.s.user?.id, capped.text, courseId, examDate]));
-      const pending = await this.d.kv.get<Record<string, PendingBuild>>(K.pendingBuilds, {});
-      if (!pending || typeof pending !== "object" || Array.isArray(pending)) throw new Error("Invalid pending builds");
+      const rawPending = await this.d.kv.get<unknown>(K.pendingBuilds, {});
+      const checkedPending = checkPending(rawPending);
+      // Entries that are not a usable job are set aside, never trusted and never allowed to wedge a build.
+      if (checkedPending.bad.length || checkedPending.wholeSliceBad) await this.quarantine("pendingBuilds", checkedPending.bad.length ? checkedPending.bad : [rawPending]);
+      const pending = checkedPending.value as Record<string, PendingBuild>;
       const now = this.d.now();
       for (const [jobKey, job] of Object.entries(pending)) {
         if (job && now - job.startedAt >= BUILD_RETRY_WINDOW && !job.spend) delete pending[jobKey];
@@ -488,7 +502,7 @@ export class AppStore {
       }
       if (!signedIn) { this.d.track?.("needs_signin"); return { status: "needs-signin" }; }
       if (!job) {
-        job = { requestId: await this.d.sha256(JSON.stringify([key, this.d.newId(), now])), id, fingerprint: hash, courseId, examDate, startedAt: now };
+        job = { requestId: await this.d.sha256(JSON.stringify([key, this.d.newId(), now])), id, fingerprint: hash, courseId, examDate, startedAt: now, userId: this.s.user?.id ?? null };
         pending[key] = job;
       }
       const verified = await this.savePendingBuilds(pending);
@@ -500,7 +514,10 @@ export class AppStore {
       // Recover it locally, including after the server's retry window has expired.
       for (const [jobKey, other] of Object.entries(pending)) {
         if (!other.spend) continue;
-        const saved = this.s.builds[other.id] ?? await this.d.kv.get<FullBuild | null>(K.build(other.id), null);
+        // Only this account's own jobs. A job from another account stays untouched for when that account is back.
+        if ((other.userId ?? this.s.user?.id ?? null) !== (this.s.user?.id ?? null)) continue;
+        const stored = this.s.builds[other.id] ?? checkBuild(await this.d.kv.get<unknown>(K.build(other.id), null)).value;
+        const saved = stored && stored.id === other.id ? stored : null;
         if (!saved || !(await this.applyBuildSpend(other.spend))) return this.buildSaveError();
         delete pending[jobKey];
         if (!(await this.savePendingBuilds(pending))) return this.buildSaveError();
@@ -547,7 +564,7 @@ export class AppStore {
           const month = monthKey(this.d.now());
           job.spend = receipt.source === "free" ? { source: "free", month: free.month, target: free.builds + 1 }
             : receipt.source === "pro" ? { source: "pro", month: this.s.proUsage.month > month ? this.s.proUsage.month : month, target: this.proUsed() + 1 }
-              : { source: "boost", month, target: Math.max(0, this.s.entitlement.boosts - 1) };
+              : { source: "boost", month, target: Math.max(0, this.s.entitlement.boosts - 1), before: this.s.entitlement.boosts };
           if (!(await this.savePendingBuilds(pending))) return this.buildSaveError();
         }
         if (!(await this.applyBuildSpend(job.spend))) return this.buildSaveError();
@@ -626,7 +643,10 @@ export class AppStore {
     }
     if (source === "pro" && this.s.proUsage.month > month) return true;
     const want = source === "pro" ? { month, used: Math.max(this.s.proUsage.month === month ? this.s.proUsage.used : 0, target) } : null;
-    const boosts = Math.min(this.s.entitlement.boosts, target);
+    // Boost is applied only while the balance is still exactly what it was when the spend was journaled. If a purchase
+    // or a restore changed it since, the server's own decrement is already part of what came back, and a later larger
+    // balance is never clamped down to an old target.
+    const boosts = source === "boost" && spend.before !== undefined && this.s.entitlement.boosts === spend.before ? target : this.s.entitlement.boosts;
     this.commit(want ? { proUsage: want } : { entitlement: { ...this.s.entitlement, boosts } }, ["meta"]);
     for (let attempt = 0; attempt < 2; attempt++) {
       if (attempt) this.commit({}, ["meta"]);
