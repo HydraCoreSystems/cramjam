@@ -1,3 +1,5 @@
+> Superseded by android-cold-install.md for the Android pass. The steps below are kept for the iOS purchase check only and name an older build report; use build-v12-audit.md for what the current build contains.
+
 # Purchase script (license tester, no real charge)
 
 Needs first, set by the desk: the server has GOOGLE_PLAY_SERVICE_ACCOUNT_JSON, the service account is granted in Play Console, and the phone's Google account is a license tester. Without these, Android Pro and Boost cannot be confirmed by the server and a Boost purchase will not credit (the store hands it back and refunds after three days).
