@@ -111,6 +111,9 @@ const K = {
 type Slice = "meta" | "courses" | "srs" | "answers" | "mistakes" | "mock" | "builds";
 
 const ANSWER_LOG_CAP = 5000;
+/** The sample's own answers are kept apart and capped on their own, so practicing the sample can never push a real answer out. */
+const SAMPLE_ANSWER_CAP = 300;
+const QUARANTINE_CAP = 2000;
 const ACTIVITY_KEEP_DAYS = 400;
 
 // Result types ---------------------------------------------------------------
@@ -187,8 +190,10 @@ export class AppStore {
     ]);
     // Every slice is checked. Unreadable records are set aside under a quarantine key, readable ones are kept.
     const repaired: string[] = [];
+    /** Slices whose bad records are safely set aside, so the cleaned version can be written back. */
+    const writeBack = new Set<string>();
     const take = async <T,>(name: string, c: Checked<T>): Promise<T> => {
-      if (c.bad.length || c.wholeSliceBad) { repaired.push(name); await this.quarantine(name, c.bad); }
+      if (c.bad.length || c.wholeSliceBad) { repaired.push(name); if (await this.quarantine(name, c.bad)) writeBack.add(name); }
       return c.value;
     };
     const meta = await take("meta", checkMeta(metaRaw));
@@ -219,17 +224,40 @@ export class AppStore {
       settings: { ...DEFAULT_SETTINGS, ...meta.settings },
       repaired,
     };
+    this.migrateSample();
+    // Cleaned slices are written back once, so a bad record is not set aside again on every launch. Only done for
+    // slices whose bad records were kept in quarantine first.
+    for (const name of writeBack) {
+      if (name.startsWith("build.")) this.dirtyBuilds.add(name.slice(6));
+      else this.dirty.add(name as Slice);
+    }
+    if (writeBack.size) { this.dirty.add("builds"); this.chain = this.chain.then(() => this.writeDirty()).catch(() => undefined); }
     this.emit();
     void this.syncNotifications();
   }
 
+  /**
+   * A sample class made by an older version has no sample flag, so it would count in the plan, the home screen and the
+   * reminders. It is found through its sample study set, never by its name alone, and flagged so every real total
+   * leaves it out and one remove action takes it away.
+   */
+  private migrateSample() {
+    const sampleBuilds = Object.values(this.s.builds).filter(b => b.origin === "sample");
+    if (!sampleBuilds.length) return;
+    const ids = new Set(sampleBuilds.map(b => b.courseId).filter((x): x is string => !!x));
+    if (!this.s.courses.some(c => ids.has(c.id) && !c.sample)) return;
+    this.s = { ...this.s, courses: this.s.courses.map(c => (ids.has(c.id) && !c.sample ? { ...c, sample: true } : c)) };
+    this.dirty.add("courses");
+  }
+
   /** Keeps what could not be read, so nothing is lost. Merges with what was set aside before. */
-  private async quarantine(name: string, bad: unknown[]): Promise<void> {
+  private async quarantine(name: string, bad: unknown[]): Promise<boolean> {
     try {
       const key = K.quarantine(name);
       const before = await this.d.kv.get<unknown[]>(key, []);
-      await this.d.kv.set(key, [...(Array.isArray(before) ? before : []), ...bad].slice(-200));
-    } catch { /* setting aside never blocks opening the app */ }
+      await this.d.kv.set(key, [...(Array.isArray(before) ? before : []), ...bad].slice(-QUARANTINE_CAP));
+      return true;
+    } catch { return false; /* setting aside never blocks opening the app */ }
   }
 
   private emit() { for (const l of this.listeners) l(); }
@@ -590,7 +618,7 @@ export class AppStore {
   recordAnswer(q: Question, correct: boolean, confidence: "sure" | "guessing", mode: Answer["mode"]): { needsReason: boolean } {
     const now = this.d.now();
     const answer: Answer = { questionId: q.id, topic: q.topic, correct, confidence, at: now, mode };
-    const answers = [...this.s.answers, answer].slice(-ANSWER_LOG_CAP);
+    const answers = this.capAnswers([...this.s.answers, answer]);
     const known = this.s.mistakes.find(m => m.questionId === q.id);
     const sample = this.isSampleQuestion(q.id);
     const patch: Partial<AppState> = sample ? { answers } : { answers, activity: this.bumpActivity() };
@@ -601,6 +629,15 @@ export class AppStore {
     }
     this.commit(patch, dirty);
     return { needsReason: !correct && !known };
+  }
+
+  /** Real answers keep the usual cap. Sample answers are capped separately and drop first. */
+  private capAnswers(all: Answer[]): Answer[] {
+    const sample = new Set(Object.values(this.s.builds).filter(b => b.origin === "sample").flatMap(b => b.questions.map(q => q.id)));
+    if (!sample.size) return all.slice(-ANSWER_LOG_CAP);
+    const mine = all.filter(a => sample.has(a.questionId));
+    const keepSample = new Set(mine.slice(-SAMPLE_ANSWER_CAP));
+    return all.filter(a => !sample.has(a.questionId) || keepSample.has(a)).slice(-ANSWER_LOG_CAP);
   }
 
   private isSampleQuestion(id: string): boolean {
@@ -702,11 +739,11 @@ export class AppStore {
     const ordered = a.questionIds.map(id => questions.find(q => q.id === id)).filter((q): q is Question => !!q);
     const results = Object.values(a.results);
     const report = gradeMock(a.id, a.courseId, now, ordered, results, used, a.limitSec);
-    const answers = [
+    const answers = this.capAnswers([
       ...this.s.answers,
       ...results.filter(r => r.response != null).map((r): Answer => ({ questionId: r.questionId, topic: ordered.find(q => q.id === r.questionId)?.topic ?? "", correct: r.correct, confidence: r.confidence, at: now, mode: "mock" })),
-    ].slice(-ANSWER_LOG_CAP);
-    const sample = !!a.courseId && !!this.s.courses.find(c => c.id === a.courseId)?.sample;
+    ]);
+    const sample = (!!a.courseId && !!this.s.courses.find(c => c.id === a.courseId)?.sample) || (a.questionIds.length > 0 && a.questionIds.every(id => this.isSampleQuestion(id)));
     // A sample mock keeps no report in the student's history and adds nothing to the streak. Its answers are
     // the sample's own and stay out of every real total.
     this.commit({ mock: { active: null, reports: sample ? this.s.mock.reports : [...this.s.mock.reports, report] }, answers, ...(sample ? {} : { activity: this.bumpActivity(results.length) }) }, sample ? ["mock", "answers"] : ["mock", "answers", "meta"]);
@@ -729,6 +766,11 @@ export class AppStore {
   }
 
   async ask(mode: AskMode, input: { text: string; topic?: string; courseId: string | null }): Promise<AskOutcome> {
+    // The sample class has no notes of the student's own. Asking about it would send bundled text to the server and
+    // use a real allowance, so it is turned away here, before anything is sent.
+    if (input.courseId && this.s.courses.find(c => c.id === input.courseId)?.sample) {
+      return { status: "error", message: "The sample class is only for looking around, so there is nothing of yours to ask about. Make a study set from your own notes and ask about that. Nothing was sent and nothing was spent." };
+    }
     if (!(await this.signedIn())) return { status: "needs-signin" };
     const pool = await this.courseChunks(input.courseId);
     const query = `${input.topic ?? ""} ${input.text}`;

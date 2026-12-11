@@ -575,3 +575,62 @@ describe("the account doors (the seam every screen uses)", () => {
     expect(calls).toBe(2); // the same material was sent again, and nothing was spent either time
   });
 });
+
+describe("a sample class from an older version", () => {
+  const legacy = async () => {
+    const a = harness();
+    await a.store.init();
+    const { courseId } = a.store.addSample();
+    await a.store.flush();
+    const courses = await a.app.get<any[]>("cj.v1.courses", []);
+    await a.app.set("cj.v1.courses", courses.map(c => { const { sample, ...rest } = c; return rest; }));
+    const b = harness({ app: a.app, clock: a.clock });
+    await b.store.init();
+    return { b, courseId };
+  };
+  it("is found through its sample study set, flagged, and then stays out of every real total", async () => {
+    const { b, courseId } = await legacy();
+    expect(b.store.getState().courses.find(c => c.id === courseId)?.sample).toBe(true);
+    expect(realReports(b.store.getState())).toHaveLength(0);
+  });
+  it("one remove action takes the whole legacy sample away", async () => {
+    const { b, courseId } = await legacy();
+    b.store.removeSample();
+    expect(b.store.getState().courses.some(c => c.id === courseId)).toBe(false);
+    expect(Object.keys(b.store.getState().builds)).toHaveLength(0);
+  });
+  it("a sample mock with no class chosen writes no report and no streak day", async () => {
+    const h = harness();
+    await h.store.init();
+    h.store.addSample();
+    const bank = bankOf(h.store.getState(), "all").length ? bankOf(h.store.getState(), "all") : Object.values(h.store.getState().builds)[0].questions;
+    const started = await h.store.startMock(bank, null, 5, "mixed");
+    expect(started.ok).toBe(true);
+    const before = JSON.stringify(h.store.getState().activity);
+    h.store.finishMock(bank);
+    expect(h.store.getState().mock.reports).toHaveLength(0);
+    expect(JSON.stringify(h.store.getState().activity)).toBe(before);
+    expect(h.store.getState().counter.mocks).toBe(0);
+  });
+  it("practicing the sample never pushes a real answer out of the log", async () => {
+    const h = harness();
+    await h.store.init();
+    await h.store.runBuild({ text: material("real"), courseId: null });
+    const real = Object.values(h.store.getState().builds).find(b => b.origin !== "sample")!;
+    h.store.recordAnswer(real.questions[0], true, "sure", "drill");
+    const { buildId } = h.store.addSample();
+    const sq = h.store.getState().builds[buildId].questions[0];
+    for (let i = 0; i < 400; i++) h.store.recordAnswer(sq, i % 2 === 0, "sure", "drill");
+    const a = h.store.getState().answers;
+    expect(a.filter(x => x.questionId === real.questions[0].id)).toHaveLength(1);
+    expect(a.filter(x => x.questionId === sq.id).length).toBeLessThanOrEqual(300);
+  });
+  it("asking about the sample class is turned away before anything is sent", async () => {
+    const h = harness();
+    await h.store.init();
+    const { courseId } = h.store.addSample();
+    const out = await h.store.ask("tutor", { text: "What makes ATP?", courseId });
+    expect(out.status).toBe("error");
+    expect(h.askCalls).toHaveLength(0);
+  });
+});
