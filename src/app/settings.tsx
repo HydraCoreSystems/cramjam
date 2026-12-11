@@ -28,7 +28,13 @@ export default function Settings() {
       } },
     ]);
   const doRestore = async () => {
-    try { const subs = await restore(); await store.recordActiveSubscriptions(subs); await store.verifyActiveSubscriptions(subs, Platform.OS); Alert.alert("Restore finished", "Your purchases were checked with " + storeName() + "."); }
+    try {
+      const subs = await restore(); await store.recordActiveSubscriptions(subs);
+      const r = await store.verifyActiveSubscriptions(subs, Platform.OS);
+      Alert.alert("Restore finished", r === "checked" ? "Your purchases were checked with " + storeName() + " and Finale's server."
+        : r === "signed-out" ? "Your subscription was restored from " + storeName() + ". Sign in to bring back Boost packs you bought, because Finale keeps those with your account."
+        : "Your subscription was restored from " + storeName() + ", but Finale's server could not be reached to check Boost packs. Try again when you are online.");
+    }
     catch { Alert.alert("Could not restore", "Can't reach " + storeName() + " right now. Try again in a moment."); }
   };
   return (

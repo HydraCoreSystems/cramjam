@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Card } from "../components/Card";
 import { openPaywall } from "../components/Paywall";
 import { SignIn } from "../components/SignIn";
@@ -23,6 +23,9 @@ export default function Build() {
   const [needSignIn, setNeedSignIn] = useState(false);
   const [busyAudio, setBusyAudio] = useState(false);
   const tier: "free" | "pro" = store.isPro() ? "pro" : "free";
+  /** The server has said free accounts cannot read recordings yet. Nothing is uploaded for them. */
+  const noFreeAudio = tier === "free" && state.freeAudio === false;
+  const pending = useRef<null | (() => Promise<Awaited<ReturnType<typeof fromFile>>>)>(null);
 
   const topicOnly = text.trim().length === 0 && topic.trim().length > 1;
   const material = topicOnly ? `Topic: ${topic.trim()}` : text;
@@ -36,7 +39,7 @@ export default function Build() {
 
   const take = async (r: Awaited<ReturnType<typeof fromFile>>) => {
     if (!r.ok) {
-      if (r.needsSignIn) { setNeedSignIn(true); setMsg({ tone: "info", text: "Sign in below, then choose the file or recording again. Nothing was spent." }); return; }
+      if (r.needsSignIn) { pending.current = r.retry ?? null; setNeedSignIn(true); setMsg({ tone: "info", text: r.retry ? "Sign in below. Finale will finish the same file or recording as soon as you are signed in. Nothing was spent." : "Sign in below, then choose the file or recording again. Nothing was spent." }); return; }
       if (!r.cancelled) setMsg({ tone: "warn", text: r.message });
       return;
     }
@@ -88,6 +91,7 @@ export default function Build() {
         <Body>Photos, screenshots, text files and Word files are read on your device. Only the text is sent, never the photo. PDFs and PowerPoint (.pptx) files are sent to Finale's server so the text can be read out of them, then thrown away. Using Google Slides? Export it as a PDF or PPTX, then pick that file here.</Body>
       </Card>
       <Card title="A LECTURE RECORDING">
+        {noFreeAudio ? <Note tone="info">Lecture transcription is part of Finale Pro for now. You can paste the lecture text below instead, and that works on the free plan. Nothing is uploaded and nothing is spent.</Note> : (<>
         <LectureRecorder
           onProblem={text => setMsg({ tone: "warn", text })}
           onDone={async rec => {
@@ -97,6 +101,7 @@ export default function Build() {
           }}
         />
         <Btn kind="ghost" label="PICK AN AUDIO FILE" busy={busyAudio} onPress={async () => { setBusyAudio(true); take(await fromAudioFile(tier)); setBusyAudio(false); }} />
+        </>)}
         <Body>A recording is sent to Finale's server to be turned into text, then thrown away. Only the text stays. Transcribing never uses a Study Build, and it can take a minute or two. mp3, m4a, wav, mp4 and webm files work, up to 60 minutes or 25 MB each.</Body>
       </Card>
       <Card title="PASTE TEXT">
@@ -111,7 +116,11 @@ export default function Build() {
       <Note tone="info" title="WHERE YOUR MATERIAL GOES">To make your study set, the text of your material is sent to Finale's AI service. It is processed for that request and not kept on our server afterward. Files you pick for reading and audio you record or pick for transcription are sent to Finale's server for that one job and are not kept.</Note>
       {capped.truncated ? <Note tone="warn">Your material is {capped.originalLength.toLocaleString()} characters. Finale uses the first {capped.text.length.toLocaleString()}. Split the rest into a second build.</Note> : null}
       {msg ? <Note tone={msg.tone} title={msg.tone === "bad" ? "NOTHING WAS SPENT" : undefined}>{msg.text}</Note> : null}
-      {needSignIn ? <SignIn why="Reading PDFs and recordings and making study sets happens on Finale's server, which needs your account first. Pasted text, photos and the sample class need no sign in." onDone={() => { if (enough) void go(); else { setNeedSignIn(false); setMsg({ tone: "info", text: "Signed in. Now choose the file or recording again." }); } }} /> : null}
+      {needSignIn ? <SignIn why="Reading PDFs and recordings and making study sets happens on Finale's server, which needs your account first. Pasted text, photos and the sample class need no sign in." onDone={() => {
+        const job = pending.current; pending.current = null;
+        if (job) { setNeedSignIn(false); setMsg(null); setBusyAudio(true); void job().then(take).finally(() => setBusyAudio(false)); return; }
+        if (enough) void go(); else { setNeedSignIn(false); setMsg({ tone: "info", text: "Signed in. Now choose the file or recording again." }); }
+      }} /> : null}
       <Btn label={allowance.pro ? "BUILD IT" : "BUILD IT (USES 1 STUDY BUILD)"} onPress={go} busy={busy} disabled={!enough || needsPick} />
       <Label>{allowance.text.toUpperCase()}</Label>
       <Body>Identical material you have already built opens instantly and costs nothing.</Body>

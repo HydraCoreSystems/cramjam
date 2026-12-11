@@ -38,15 +38,17 @@ export function AppProvider({ children }: PropsWithChildren) {
       // empty state (init) or simply skips the optional piece (store listener, Pro refresh).
       try { await startTelemetry(); } catch { /* analytics never blocks the app */ }
       try { await store.init(); } catch { /* init also guards itself; this is the last backstop */ }
+      // Store check first, then the server check. The server check runs even when the store is unavailable or has
+      // no active subscription, so a Boost only reinstall or a lapsed Pro with Boost left still gets its record back.
+      let subs: Awaited<ReturnType<typeof activeSubscriptions>> = [];
       try {
-        if (!iapAvailable()) return;
-        off = listenForPurchases(p => store.recordPurchase(p), () => undefined);
-        // Refresh Pro from the store at launch. If the store is unreachable the saved entitlement
-        // keeps working until its own end date.
-        const subs = await activeSubscriptions();
-        await store.recordActiveSubscriptions(subs);
-        await store.verifyActiveSubscriptions(subs, Platform.OS);
-      } catch { /* store unavailable or offline */ }
+        if (iapAvailable()) {
+          off = listenForPurchases(p => store.recordPurchase(p), () => undefined);
+          subs = await activeSubscriptions();
+          await store.recordActiveSubscriptions(subs);
+        }
+      } catch { /* store unavailable or offline: the saved entitlement keeps working until its own end date */ }
+      try { await store.verifyActiveSubscriptions(subs, Platform.OS); } catch { /* offline: nothing changes */ }
     })();
     return () => { off(); };
   }, [store]);

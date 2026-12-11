@@ -712,7 +712,7 @@ export class AppStore {
    * Launch and restore: ask the server to check each active subscription, then take its answer. When the server cannot
    * check (offline, or Google checking is not switched on yet) the local entitlement from the store is left alone.
    */
-  async verifyActiveSubscriptions(subs: ActiveSubLike[], platform: string): Promise<void> {
+  async verifyActiveSubscriptions(subs: ActiveSubLike[], platform: string): Promise<"checked" | "offline" | "signed-out"> {
     const claims = subs.filter(x => x.isActive !== false).map(x => claimOf({ productId: x.productId, purchaseToken: x.purchaseToken ?? x.purchaseTokenAndroid ?? null, platform })).filter((c): c is PurchaseClaim => !!c);
     let view: ServerEntitlement | null = null;
     let unverifiable = false;
@@ -723,7 +723,8 @@ export class AppStore {
     // Signed in, with or without an active subscription: ask what the server holds. A reinstall with only a Boost
     // pack, or a lapsed Pro with Boost left, has no subscription to send but still has an account record.
     if (!view && !unverifiable && await this.signedIn()) { try { view = await this.d.api.getEntitlement(); } catch { unverifiable = true; } }
-    if (view && !unverifiable) { this.reconcile(view); await this.flush(); }
+    if (view && !unverifiable) { this.reconcile(view); await this.flush(); return "checked"; }
+    return unverifiable ? "offline" : (await this.signedIn()) ? "checked" : "signed-out";
   }
 
   /** The server's record replaces the local Pro date and Boost count. */

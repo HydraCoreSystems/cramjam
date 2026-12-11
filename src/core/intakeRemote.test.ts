@@ -152,3 +152,35 @@ describe("runBuild sends source for each tier", () => {
     expect(boost.buildCalls.at(-1)?.source).toBe("boost");
   });
 });
+
+describe("cold doors: the same file finishes after sign in", () => {
+  it("a PDF that gets a 401 returns a retry that uses the same file and works once signed in", async () => {
+    let signed = false;
+    const { api, log } = stubApi({ requestUpload: async () => { if (!signed) throw new ApiError("unauthorized", "x", 401); log.push("upload ok"); return { uploadUrl: "https://blob.test/put", pathname: "up/a/b.x" }; } });
+    const r = await readDocumentRemote(api, file("syllabus.pdf"), "pdf");
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.needsSignIn).toBe(true);
+    expect(typeof r.retry).toBe("function");
+    signed = true;
+    expect(await r.retry!()).toMatchObject({ ok: true, label: "syllabus.pdf, 7 pages" });
+  });
+  it("a deck and a recording do the same", async () => {
+    let signed = false;
+    const deny = async () => { if (!signed) throw new ApiError("unauthorized", "x", 401); return { uploadUrl: "https://blob.test/put", pathname: "up/a/b.x" }; };
+    const { api } = stubApi({ requestUpload: deny });
+    const deck = await readDocumentRemote(api, file("slides.pptx"), "pptx");
+    const rec = await transcribeRemote(api, file("lecture.m4a"), 600, "pro");
+    for (const r of [deck, rec]) { expect(r.ok).toBe(false); if (!r.ok) { expect(r.needsSignIn).toBe(true); expect(r.retry).toBeDefined(); } }
+    signed = true;
+    expect((await (deck as any).retry()).ok).toBe(true);
+    expect((await (rec as any).retry()).ok).toBe(true);
+  });
+  it("free audio the server will not take: the server's plain words reach the student, and nothing is spent", async () => {
+    const msg = "Lecture transcription is not part of the free plan yet, so nothing was uploaded or spent. You can paste the lecture text instead.";
+    const { api, log } = stubApi({ requestUpload: async () => { throw new ApiError("rejected", msg, 422); } });
+    const r = await transcribeRemote(api, file("lecture.m4a"), 600, "free");
+    expect(r).toMatchObject({ ok: false, message: msg });
+    expect(log).toEqual([]);
+  });
+});

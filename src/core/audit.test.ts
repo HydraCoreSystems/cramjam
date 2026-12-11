@@ -349,3 +349,25 @@ describe("stored state is checked, set aside and repaired, never fatal", () => {
     expect([...h.app.data.keys()].some(k => k.includes("quarantine"))).toBe(false);
   });
 });
+
+import { repairStored } from "./repair";
+describe("the error boundary repair path", () => {
+  it("cleans every slice, keeps readable data, sets aside the rest, deletes nothing, and the app then opens clean", async () => {
+    const app = new MemKV();
+    app.data.set("cj.v1.courses", JSON.stringify("broken"));
+    app.data.set("cj.v1.answers", JSON.stringify([{ questionId: "q", topic: "t", correct: true, confidence: "sure", at: 5 }, 12]));
+    app.data.set("cj.v1.mock", JSON.stringify({ active: { id: 1 }, reports: "x" }));
+    app.data.set("cj.v1.builds", JSON.stringify(["gone", "b1"]));
+    app.data.set("cj.v1.build.b1", JSON.stringify({ id: "b1", cards: [{ id: "c", front: "f", back: "b", topic: "t" }, 9], questions: [] }));
+    const fixed = await repairStored(app);
+    expect(fixed).toEqual(expect.arrayContaining(["courses", "answers", "mock", "build.gone", "build.b1"]));
+    expect(JSON.parse(app.data.get("cj.v1.quarantine.courses")!)).toEqual(["broken"]);
+    expect(JSON.parse(app.data.get("cj.v1.answers")!)).toHaveLength(1);
+    expect(JSON.parse(app.data.get("cj.v1.builds")!)).toEqual(["b1"]);
+    const h = harness({ app });
+    await h.store.init();
+    expect(h.store.getState().repaired).toEqual([]);
+    expect(h.store.getState().answers).toHaveLength(1);
+    expect(Object.keys(h.store.getState().builds)).toEqual(["b1"]);
+  });
+});

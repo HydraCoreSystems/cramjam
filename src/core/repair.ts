@@ -140,3 +140,49 @@ export function checkMeta(raw: unknown): Checked<MetaChecked> {
   } else if (raw.settings != null) bad.push({ settings: raw.settings });
   return { value: { entitlement, proUsage, activity, sessions: sessions.value, settings }, bad, wholeSliceBad: false };
 }
+
+export interface RepairKV {
+  get<T>(key: string, fallback: T): Promise<T>;
+  set(key: string, value: unknown): Promise<void>;
+}
+
+/**
+ * The safe path for a startup crash. Every stored slice is checked, the unreadable records are copied under a
+ * quarantine key (so nothing is lost), and the cleaned slice is written back. Readable data is kept as it is.
+ * Returns the names of slices that needed repair. Never deletes anything.
+ */
+export async function repairStored(kv: RepairKV): Promise<string[]> {
+  const fixed: string[] = [];
+  const one = async <T,>(key: string, name: string, check: (raw: unknown) => Checked<T>) => {
+    const raw = await kv.get<unknown>(key, null);
+    const c = check(raw);
+    if (!c.bad.length && !c.wholeSliceBad) return c.value;
+    fixed.push(name);
+    const before = await kv.get<unknown[]>(`cj.v1.quarantine.${name}`, []);
+    await kv.set(`cj.v1.quarantine.${name}`, [...(Array.isArray(before) ? before : []), ...c.bad].slice(-200));
+    await kv.set(key, name === "meta" ? raw && isObj(raw) ? cleanMeta(raw, c.value as MetaChecked) : {} : c.value);
+    return c.value;
+  };
+  await one("cj.v1.meta", "meta", checkMeta);
+  await one("cj.v1.courses", "courses", checkCourses);
+  await one("cj.v1.srs", "srs", checkSrs);
+  await one("cj.v1.answers", "answers", checkAnswers);
+  await one("cj.v1.mistakes", "mistakes", checkMistakes);
+  await one("cj.v1.mock", "mock", checkMock);
+  const index = await one("cj.v1.builds", "builds", checkIndex);
+  const keep: string[] = [];
+  for (const id of index) {
+    const raw = await kv.get<unknown>(`cj.v1.build.${id}`, null);
+    const c = checkBuild(raw);
+    if (c.value) {
+      keep.push(id);
+      if (c.bad.length) { fixed.push(`build.${id}`); await kv.set(`cj.v1.quarantine.build.${id}`, c.bad); await kv.set(`cj.v1.build.${id}`, c.value); }
+    } else { fixed.push(`build.${id}`); await kv.set(`cj.v1.quarantine.build.${id}`, [raw]); }
+  }
+  if (keep.length !== index.length) await kv.set("cj.v1.builds", keep);
+  return fixed;
+}
+
+function cleanMeta(raw: Record<string, unknown>, c: MetaChecked): Record<string, unknown> {
+  return { entitlement: c.entitlement, ...(c.proUsage ? { proUsage: c.proUsage } : {}), activity: c.activity, sessions: c.sessions, settings: c.settings, ...(raw.__keep ? {} : {}) };
+}

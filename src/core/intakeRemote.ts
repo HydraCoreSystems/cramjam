@@ -2,7 +2,7 @@ import { Api, ApiError, describeApiError } from "./api";
 import { MAX_AUDIO_BYTES, MAX_AUDIO_MINUTES, MAX_DOC_BYTES } from "./limits";
 
 /** What every input path hands back: text for the draft, plus a label saying where it came from. */
-export type IntakeResult = { ok: true; text: string; label: string } | { ok: false; message: string; cancelled?: boolean; needsSignIn?: boolean };
+export type IntakeResult = { ok: true; text: string; label: string } | { ok: false; message: string; cancelled?: boolean; needsSignIn?: boolean; /** Runs the same job again with the same file. Set with needsSignIn, so signing in finishes the job without choosing the file again. */ retry?: () => Promise<IntakeResult> };
 
 /** A picked or recorded file, described without any native types so this file runs under vitest. */
 export interface FileSource { name: string; size: number; read(): Promise<Uint8Array> }
@@ -51,7 +51,7 @@ export async function readDocumentRemote(api: Api, f: FileSource, kind: DocKind)
     const noun = out.kind === "pdf" ? "page" : "slide";
     return { ok: true, text: out.text, label: `${f.name}, ${out.units} ${noun}${out.units === 1 ? "" : "s"}` };
   } catch (e) {
-    return { ok: false, message: describeApiError(e, "extract"), ...(e instanceof ApiError && e.kind === "unauthorized" ? { needsSignIn: true } : {}) };
+    return { ok: false, message: describeApiError(e, "extract"), ...(e instanceof ApiError && e.kind === "unauthorized" ? { needsSignIn: true, retry: () => readDocumentRemote(api, f, kind) } : {}) };
   }
 }
 
@@ -70,6 +70,6 @@ export async function transcribeRemote(api: Api, f: FileSource, durationSeconds:
     const mins = Math.max(1, Math.round(out.durationSeconds / 60));
     return { ok: true, text: out.text.trim(), label: `${f.name}, ${mins} min transcribed` };
   } catch (e) {
-    return { ok: false, message: describeApiError(e, "transcribe"), ...(e instanceof ApiError && e.kind === "unauthorized" ? { needsSignIn: true } : {}) };
+    return { ok: false, message: describeApiError(e, "transcribe"), ...(e instanceof ApiError && e.kind === "unauthorized" ? { needsSignIn: true, retry: () => transcribeRemote(api, f, durationSeconds, tier) } : {}) };
   }
 }

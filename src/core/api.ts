@@ -160,7 +160,7 @@ export function createApi(opts: ApiOptions): Api {
  * server may have finished it, so those messages say what is true. Asking again returns the same set and counts once.
  */
 export function describeApiError(e: unknown, what: "build" | "syllabus" | "ask" | "account" | "extract" | "transcribe"): string {
-  if (e instanceof ApiError && e.kind === "rejected" && what !== "account") return /nothing was spent/i.test(e.message) ? e.message : `${e.message} Nothing was spent.`;
+  if (e instanceof ApiError && e.kind === "rejected" && what !== "account") return /nothing was (uploaded or )?spent/i.test(e.message) ? e.message : `${e.message} Nothing was spent.`;
   if (what === "extract" || what === "transcribe") return describeFileError(e, what);
   if (!(e instanceof ApiError)) return what === "account" ? "Something went wrong. Nothing was deleted. Try again." : what === "build" ? "Something went wrong. Nothing was taken from this phone. Trying again counts once at most." : "Something went wrong. Nothing was spent. Try again.";
   if (what === "account") {
@@ -191,6 +191,9 @@ function describeFileError(e: unknown, what: "extract" | "transcribe"): string {
   const noun = what === "extract" ? "file" : "recording";
   if (!(e instanceof ApiError)) return `Something went wrong reading that ${noun}. Nothing was spent. Try again.`;
   switch (e.kind) {
+    case "rejected":
+      // The server said why in plain words, and it only says "nothing was uploaded or spent" when that is so.
+      return /nothing was (uploaded|spent)/i.test(e.message) ? e.message : `${e.message} Nothing was spent.`;
     case "unreachable":
       return `Finale can't reach its server right now, so the ${noun} can't be read. Nothing was spent. You can paste the text instead.`;
     case "unauthorized":

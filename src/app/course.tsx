@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Text } from "react-native";
 import { Card } from "../components/Card";
 import { DraftEditor } from "../components/DraftEditor";
@@ -27,13 +27,15 @@ export default function Course() {
   const [problems, setProblems] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [needSignIn, setNeedSignIn] = useState(false);
+  /** The file job that needed an account. Signing in runs it again with the same file. */
+  const pending = useRef<null | (() => Promise<Awaited<ReturnType<typeof fromFile>>>)>(null);
   const free = !store.isPro();
   /** This month's free courses are used up. The count starts over when a new month begins. */
   const hasCourse = counterNow(state.counter, Date.now()).courses >= FREE_COURSES;
 
   const take = async (r: Awaited<ReturnType<typeof fromFile>>) => {
     if (!r.ok) {
-      if (r.needsSignIn) { setNeedSignIn(true); setMessage("Sign in below, then choose the file again. Nothing was spent."); return; }
+      if (r.needsSignIn) { pending.current = r.retry ?? null; setNeedSignIn(true); setMessage(r.retry ? "Sign in below. Finale will read the same file as soon as you are signed in. Nothing was spent." : "Sign in below, then choose the file again. Nothing was spent."); return; }
       if (!r.cancelled) setMessage(r.message);
       return;
     }
@@ -118,7 +120,12 @@ export default function Course() {
         {!ready && text.length > 0 ? <Body>That looks short. Paste the whole syllabus for the best result.</Body> : null}
       </Card>
       <Note tone="info" title="WHERE YOUR SYLLABUS GOES">The text of your syllabus is sent to Finale's AI service to find the dates and weights. It is processed for that request and not kept on our server afterward.</Note>
-      {needSignIn ? <SignIn why="Finale's AI reads your syllabus on its server, and the server has to know whose allowance it is, so it needs your account first. Reading a syllabus still never uses a Study Build." onDone={() => { setNeedSignIn(false); setMessage(text.trim().length >= 40 ? null : "Signed in. Now choose your syllabus file again."); if (text.trim().length >= 40) void read(); }} /> : null}
+      {needSignIn ? <SignIn why="Finale's AI reads your syllabus on its server, and the server has to know whose allowance it is, so it needs your account first. Reading a syllabus still never uses a Study Build." onDone={() => {
+        setNeedSignIn(false);
+        const job = pending.current; pending.current = null;
+        if (job) { setMessage(null); void job().then(take); return; }
+        setMessage(text.trim().length >= 40 ? null : "Signed in. Now choose your syllabus file again."); if (text.trim().length >= 40) void read();
+      }} /> : null}
       <Btn kind="ghost" label="ADD THE DATES BY HAND INSTEAD (NO SIGN IN)" onPress={byHand} />
     </Screen>
   );
