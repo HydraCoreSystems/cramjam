@@ -92,10 +92,34 @@ export function checkBuild(raw: unknown): Checked<FullBuild | null> {
     if (!Array.isArray(v)) return [];
     return v.filter(x => { const good = isObj(x) && ok(x); if (!good) bad.push(x); return good; }) as T[];
   };
-  const cards = keep<FullBuild["cards"][number]>(raw.cards, x => isStr(x.id) && isStr(x.front) && isStr(x.back) && isStr(x.topic));
-  const questions = keep<FullBuild["questions"][number]>(raw.questions, x => isStr(x.id) && isStr(x.prompt) && isStr(x.answer) && isStr(x.topic));
-  const facts = keep<FullBuild["facts"][number]>(raw.facts, x => isStr(x.id));
-  const likely = keep<FullBuild["likely"][number]>(raw.likely, x => isStr(x.id));
+  /** An optional source pointer is rebuilt field by field. One that is the wrong shape is dropped, and the original is set aside. */
+  const pointer = (v: unknown): FullBuild["cards"][number]["source"] => {
+    if (v == null || v === "") return undefined;
+    if (!isObj(v)) { bad.push({ source: v }); return undefined; }
+    const out: Record<string, unknown> = {};
+    out.label = isStr(v.label) ? v.label : "";
+    if (isStr(v.quote)) out.quote = v.quote;
+    if (isNum(v.start)) out.start = v.start;
+    if (isNum(v.end)) out.end = v.end;
+    return out as unknown as FullBuild["cards"][number]["source"];
+  };
+  const seenIds = new Set<string>();
+  const once = (x: Record<string, unknown>) => { const id = x.id as string; if (seenIds.has(id)) return false; seenIds.add(id); return true; };
+  const QK = ["mcq", "tf", "short", "fill", "match"];
+  const cards = keep<FullBuild["cards"][number]>(raw.cards, x => isStr(x.id) && isStr(x.front) && isStr(x.back) && isStr(x.topic) && once(x))
+    .map(c => ({ ...c, source: pointer(c.source) }));
+  const questions = keep<FullBuild["questions"][number]>(raw.questions, x => isStr(x.id) && isStr(x.prompt) && isStr(x.answer) && isStr(x.topic) && once(x)
+    && (x.kind == null || (isStr(x.kind) && QK.includes(x.kind)))
+    && (x.options == null || isStrArr(x.options))
+    && (x.pairs == null || (Array.isArray(x.pairs) && x.pairs.every(p => isObj(p) && isStr(p.left) && isStr(p.right))))
+    && (x.reason == null || isStr(x.reason))
+    && (x.difficulty == null || x.difficulty === 1 || x.difficulty === 2 || x.difficulty === 3))
+    .map(q => ({ ...q, source: pointer(q.source) }));
+  const FK = ["formula", "date", "definition", "name", "fact"];
+  const facts = keep<FullBuild["facts"][number]>(raw.facts, x => isStr(x.id) && isStr(x.label) && isStr(x.value) && (x.kind == null || (isStr(x.kind) && FK.includes(x.kind))) && once(x))
+    .map(f => ({ ...f, source: pointer(f.source) }));
+  const likely = keep<FullBuild["likely"][number]>(raw.likely, x => isStr(x.id) && isStr(x.prompt) && (x.topic == null || isStr(x.topic)) && (x.outline == null || isStr(x.outline)) && once(x))
+    .map(l => ({ ...l, topic: isStr(l.topic) ? l.topic : "General", outline: isStr(l.outline) ? l.outline : "", source: pointer(l.source) }));
   const value: FullBuild = {
     ...(raw as unknown as FullBuild),
     id: raw.id, title: isStr(raw.title) ? raw.title : "Study set", summary: isStr(raw.summary) ? raw.summary : "", hash: isStr(raw.hash) ? raw.hash : raw.id,

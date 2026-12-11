@@ -205,6 +205,8 @@ export class AppStore {
     const index = await take("builds", checkIndex(indexRaw));
     const loaded = await Promise.all(index.map(async id => {
       const c = checkBuild(await kv.get<unknown>(K.build(id), null));
+      // A set stored under one id that says it is another is set aside, not trusted under either name.
+      if (c.value && c.value.id !== id) { c.bad.push(c.value); c.value = null; }
       return take(`build.${id}`, c);
     }));
     const builds: Record<string, FullBuild> = {};

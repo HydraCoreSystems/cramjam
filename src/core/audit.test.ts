@@ -751,3 +751,61 @@ describe("backup restore gaps", () => {
     expect((await b.store.importBackupFile(JSON.stringify(f))).ok).toBe(false);
   });
 });
+
+describe("deep state repair", () => {
+  const seed = async () => {
+    const a = harness(); await a.store.init();
+    await a.store.runBuild({ text: material("repair"), courseId: null });
+    await a.store.flush();
+    return a;
+  };
+  it("nested wrong types in a question, card and fact are set aside and the app still opens and reads every selector", async () => {
+    const a = await seed();
+    const id = Object.keys(a.store.getState().builds)[0];
+    const raw = await a.app.get<any>(`cj.v1.build.${id}`, null);
+    raw.questions.push({ id: "bad1", prompt: "p", answer: "a", topic: "t", kind: "weird" }, { id: "bad2", prompt: "p", answer: "a", topic: "t", options: [1, 2] }, { id: "bad3", prompt: "p", answer: "a", topic: "t", pairs: [{ left: 1 }] }, { id: "bad4", prompt: "p", answer: "a", topic: "t", difficulty: 9 });
+    raw.cards.push({ id: "c-bad", front: "f", back: "b", topic: "t", source: 7 });
+    raw.facts.push({ id: "f-bad", label: 5, value: "v" });
+    raw.likely.push({ id: "l-bad", prompt: 5 });
+    await a.app.set(`cj.v1.build.${id}`, raw);
+    const b = harness({ app: a.app, clock: a.clock });
+    await b.store.init();
+    const built = b.store.getState().builds[id];
+    expect(built.questions.some(q => q.id.startsWith("bad"))).toBe(false);
+    expect(built.facts.some(f => f.id === "f-bad")).toBe(false);
+    expect(built.cards.find(c => c.id === "c-bad")?.source).toBeUndefined();
+    expect(() => { bankOf(b.store.getState(), "all"); courseReadiness(b.store.getState(), "all"); homeModel(b.store.getState(), b.clock.now); }).not.toThrow();
+    expect(b.store.getState().repaired.length).toBeGreaterThan(0);
+  });
+  it("a repaired slice is written back, so the next launch is clean, and the bad records stay in quarantine", async () => {
+    const a = await seed();
+    const id = Object.keys(a.store.getState().builds)[0];
+    const raw = await a.app.get<any>(`cj.v1.build.${id}`, null);
+    raw.questions.push({ id: "badq", prompt: 3 });
+    await a.app.set(`cj.v1.build.${id}`, raw);
+    const b = harness({ app: a.app, clock: a.clock }); await b.store.init(); await b.store.flush();
+    const q = await a.app.get<any[]>(`cj.v1.quarantine.build.${id}`, []);
+    expect(q.length).toBeGreaterThan(0);
+    const c = harness({ app: a.app, clock: a.clock }); await c.store.init();
+    expect(c.store.getState().repaired).not.toContain(`build.${id}`);
+  });
+  it("a set stored under another set's id is set aside, not trusted", async () => {
+    const a = await seed();
+    const id = Object.keys(a.store.getState().builds)[0];
+    const raw = await a.app.get<any>(`cj.v1.build.${id}`, null);
+    raw.id = "someone-else";
+    await a.app.set(`cj.v1.build.${id}`, raw);
+    const b = harness({ app: a.app, clock: a.clock }); await b.store.init();
+    expect(b.store.getState().builds[id]).toBeUndefined();
+    expect(b.store.getState().builds["someone-else"]).toBeUndefined();
+  });
+  it("duplicate ids inside one set keep the first and set the rest aside", async () => {
+    const a = await seed();
+    const id = Object.keys(a.store.getState().builds)[0];
+    const raw = await a.app.get<any>(`cj.v1.build.${id}`, null);
+    raw.cards.push({ ...raw.cards[0], front: "dup" });
+    await a.app.set(`cj.v1.build.${id}`, raw);
+    const b = harness({ app: a.app, clock: a.clock }); await b.store.init();
+    expect(b.store.getState().builds[id].cards.filter(c => c.id === raw.cards[0].id)).toHaveLength(1);
+  });
+});
