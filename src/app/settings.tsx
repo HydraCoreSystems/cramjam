@@ -4,7 +4,7 @@ import Constants from "expo-constants";
 import { SignIn } from "../components/SignIn";
 import { accountProvider } from "../services/account";
 import { Body, Btn, Chip, H1, Kicker, Label, Note, Row, Screen } from "../components/ui";
-import { PRIVACY_URL, SUPPORT_URL, TERMS_URL } from "../core/links";
+import { PRIVACY_URL, SUPPORT_URL, termsUrl } from "../core/links";
 import { allowanceView } from "../core/selectors";
 import { restoreEverything } from "../core/restore";
 import { iapAvailable, restore, storeName } from "../services/iap";
@@ -63,7 +63,7 @@ export default function Settings() {
       <Note tone="info">Your material is sent to Finale's AI service only to make your study material, find your syllabus dates, or answer a tutor or Teach Back request. Files you pick for reading (PDFs and PowerPoint decks) and audio you record or pick for transcription are sent to Finale's server for that one job. Everything is processed for that request and not kept on our server afterward. Purchases run through {Platform.OS === "android" ? "Google Play" : "Apple"}. There are no advertising trackers and your data is never sold. Everything you build is stored on this device.</Note>
       <Row wrap>
         <Btn small kind="ghost" label="PRIVACY POLICY" onPress={() => void Linking.openURL(PRIVACY_URL)} />
-        <Btn small kind="ghost" label="TERMS" onPress={() => void Linking.openURL(TERMS_URL)} />
+        {termsUrl(Platform.OS) ? <Btn small kind="ghost" label="TERMS" onPress={() => void Linking.openURL(termsUrl(Platform.OS)!)} /> : null}
         <Btn small kind="ghost" label="SUPPORT" onPress={() => void Linking.openURL(SUPPORT_URL)} />
       </Row>
 

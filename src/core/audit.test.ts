@@ -668,3 +668,28 @@ describe("restore asks the store and the server independently", () => {
     expect(r.message).toMatch(/Nothing changed/);
   });
 });
+
+import { normalizeWeight } from "./syllabus";
+describe("syllabus weights", () => {
+  it.each([["1", 1], ["1.0", 1], ["0", 0], ["0.2", 20], [".35", 35], ["20%", 20], ["20% of grade", 20], ["25 percent of the final grade", 25], ["40 of 200", 20], ["-5", null], ["lots", null], ["120", null]])("%s reads as %s", (raw, want) => {
+    expect(normalizeWeight(raw)).toBe(want);
+  });
+});
+
+describe("readiness counts what has not been answered as not shown", () => {
+  it("one correct answer out of a large bank is a low number, and it grows with coverage", async () => {
+    const h = harness();
+    await h.store.init();
+    await h.store.runBuild({ text: material("readiness"), courseId: null });
+    const b = Object.values(h.store.getState().builds)[0];
+    const qs = b.questions;
+    expect(qs.length).toBeGreaterThan(2);
+    h.store.recordAnswer(qs[0], true, "sure", "drill");
+    const one = courseReadiness(h.store.getState(), "all")!;
+    expect(one).toBeLessThan(60);
+    for (const q of qs) h.store.recordAnswer(q, true, "sure", "drill");
+    const all = courseReadiness(h.store.getState(), "all")!;
+    expect(all).toBeGreaterThan(one);
+    expect(all).toBeLessThanOrEqual(100);
+  });
+});

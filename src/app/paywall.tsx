@@ -4,7 +4,7 @@ import { Linking, Platform, Text, View } from "react-native";
 import { Card } from "../components/Card";
 import { Body, Btn, H1, Kicker, Label, Note, Screen, Spinner } from "../components/ui";
 import { BOOST_BUILDS, BOOST_TEN, PLAN_ANNUAL, PLAN_MONTHLY, PRO_MONTHLY_BUILDS, isPro } from "../core/entitlement";
-import { PRIVACY_URL, TERMS_URL } from "../core/links";
+import { PRIVACY_URL, termsUrl } from "../core/links";
 import { PaywallReason } from "../core/store";
 import { restoreEverything } from "../core/restore";
 import { StoreProduct, accountName, buy, iapAvailable, loadCatalog, restore, storeName } from "../services/iap";
@@ -118,7 +118,7 @@ export default function Paywall() {
       {state.serverLimits ? <Body>{`Monthly server limits, as Finale's server reports them: ${state.serverLimits.monthlySyllabuses} syllabus readings, ${state.serverLimits.monthlyAsks} tutor asks, and ${state.serverLimits.monthlyTranscribeCeiling} transcription minutes at most on any plan. They refill each month.`}</Body> : null}
       <Label>SUBSCRIPTION TERMS</Label>
       <Body>Subscriptions renew automatically unless cancelled at least 24 hours before the end of the current period. {Platform.OS === "android" ? "Payment is charged to your Google Play account. Manage or cancel any time in Google Play, under Payments and subscriptions." : "Payment is charged to your Apple ID. Manage or cancel any time in Settings, then Apple ID, then Subscriptions."} Studying material you've already built is always free.</Body>
-      <Btn small kind="ghost" label="TERMS OF USE" onPress={() => void Linking.openURL(TERMS_URL)} />
+      {termsUrl(Platform.OS) ? <Btn small kind="ghost" label="TERMS OF USE" onPress={() => void Linking.openURL(termsUrl(Platform.OS)!)} /> : null}
       <Btn small kind="ghost" label="PRIVACY POLICY" onPress={() => void Linking.openURL(PRIVACY_URL)} />
     </Screen>
   );

@@ -63,10 +63,12 @@ export function normalizeWeight(raw: unknown): number | null {
   if (!t || /^-/.test(t)) return null; // a negative weight is bad data, never its absolute value
   let m = /^(\d+(?:\.\d+)?)\s*(?:points?|pts?)?\s*(?:of|out of|\/)\s*(\d+(?:\.\d+)?)\s*(?:points?|pts?)?$/.exec(t);
   if (m) return Number(m[2]) > 0 ? ok((Number(m[1]) / Number(m[2])) * 100) : null;
-  m = /^(\d+(?:\.\d+)?)\s*%$/.exec(t) ?? /^(\d+(?:\.\d+)?)\s*(?:percent|per cent)$/.exec(t);
+  m = /^(\d+(?:\.\d+)?)\s*%(?:\s*of\s+(?:the\s+)?(?:final\s+|total\s+|course\s+)?(?:grade|course|total|mark))?$/.exec(t) ?? /^(\d+(?:\.\d+)?)\s*(?:percent|per cent)(?:\s*of\s+(?:the\s+)?(?:final\s+|total\s+|course\s+)?(?:grade|course|total|mark))?$/.exec(t);
   if (m) return ok(Number(m[1]));
-  m = /^(0?\.\d+|1(?:\.0+)?)$/.exec(t);
-  if (m) return ok(Number(m[1]) * 100); // a bare fraction, 0.2 means 20 percent
+  // A bare fraction needs a decimal point and must be below one: "0.2" means 20 percent, but a bare "1" is one percent
+  // (a weight of 1 is far more likely than a lone item worth the whole grade) and "1.0" is read the same way.
+  m = /^(0?\.\d+)$/.exec(t);
+  if (m) return ok(Number(m[1]) * 100);
   m = /^(\d+(?:\.\d+)?)$/.exec(t);
   return m ? ok(Number(m[1])) : null; // anything else is not guessed at
 }

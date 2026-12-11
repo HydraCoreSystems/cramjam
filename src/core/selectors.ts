@@ -34,7 +34,12 @@ export function answersOf(s: AppState, courseId: string | null | "all"): Answer[
 /** 0 to 100, or null while no question for the course has been answered. Moved only by answers. */
 export function courseReadiness(s: AppState, courseId: string | null | "all"): number | null {
   const a = latestAnswers(answersOf(s, courseId));
-  return a.length ? readiness(a) : null;
+  if (!a.length) return null;
+  // Questions not answered yet count as not shown, never as known: one correct answer out of 40 questions is a
+  // readiness of about 3, not 100. The number grows as more of the bank is answered.
+  const { answered, total } = readinessCoverage(s, courseId);
+  const share = total > 0 ? Math.min(1, answered / total) : 1;
+  return Math.round(readiness(a) * share);
 }
 
 /**
