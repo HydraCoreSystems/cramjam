@@ -1,4 +1,4 @@
-import { checkAnswers, checkBuild, checkCourses, checkMistakes, checkMock, checkSrs } from "./repair";
+import { checkAnswers, checkBuild, checkCourses, checkMeta, checkMistakes, checkMock, checkSrs } from "./repair";
 import type { FullBuild } from "./build";
 import type { AppState } from "./store";
 
@@ -19,10 +19,18 @@ export interface BackupFile { format: typeof BACKUP_FORMAT; version: number; exp
 
 export async function exportBackup(s: AppState, sources: Record<string, string>, includeSources: boolean, now: number, sha256: (x: string) => Promise<string>): Promise<string> {
   const builds = Object.values(s.builds).filter(b => b.origin !== "sample");
+  // Nothing the sample class produced travels: not its set, its cards' review state, its answers or mistakes, nor a mock on it.
+  const sampleBuilds = Object.values(s.builds).filter(b => b.origin === "sample");
+  const sampleQ = new Set(sampleBuilds.flatMap(b => b.questions.map(q => q.id)));
+  const sampleC = new Set(sampleBuilds.flatMap(b => b.cards.map(c => c.id)));
+  const sampleCourses = new Set(s.courses.filter(c => c.sample).map(c => c.id));
   const payload: BackupPayload = {
     courses: s.courses.filter(c => !c.sample), builds,
     sources: includeSources ? Object.fromEntries(builds.filter(b => sources[b.id]).map(b => [b.id, sources[b.id]])) : {},
-    srs: s.srs, answers: s.answers, mistakes: s.mistakes, mock: { reports: s.mock.reports },
+    srs: Object.fromEntries(Object.entries(s.srs).filter(([id]) => !sampleC.has(id))),
+    answers: s.answers.filter(a => !sampleQ.has(a.questionId)),
+    mistakes: s.mistakes.filter(m => !sampleQ.has(m.questionId)),
+    mock: { reports: s.mock.reports.filter(r => !(r.courseId && sampleCourses.has(r.courseId))) },
     settings: s.settings, activity: s.activity, sessions: s.sessions,
   };
   const file: BackupFile = { format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: now, checksum: await sha256(JSON.stringify(payload)), payload };
@@ -39,9 +47,11 @@ export async function readBackup(text: string, sha256: (x: string) => Promise<st
   if ((await sha256(JSON.stringify(f.payload))) !== f.checksum) throw new BackupError("This backup file is damaged or was edited, so nothing was imported.");
   const p = f.payload as BackupPayload;
   const checks = [checkCourses(p.courses), checkSrs(p.srs), checkAnswers(p.answers), checkMistakes(p.mistakes), checkMock({ active: null, reports: p.mock?.reports })];
+  const meta = checkMeta({ settings: p.settings, activity: p.activity, sessions: p.sessions });
+  if (meta.bad.length || meta.wholeSliceBad) throw new BackupError("This backup holds records Finale could not read, so nothing was imported.");
   const builds = Array.isArray(p.builds) ? p.builds.map(b => checkBuild(b)) : [];
   if (!Array.isArray(p.builds) || checks.some(c => c.bad.length || c.wholeSliceBad) || builds.some(c => !c.value || c.bad.length || c.wholeSliceBad))
     throw new BackupError("This backup holds records Finale could not read, so nothing was imported.");
-  return { ...p, courses: checks[0].value as BackupPayload["courses"], builds: builds.map(c => c.value as FullBuild),
+  return { ...p, settings: meta.value.settings as BackupPayload["settings"], activity: meta.value.activity, sessions: meta.value.sessions, courses: checks[0].value as BackupPayload["courses"], builds: builds.map(c => c.value as FullBuild),
     sources: p.sources && typeof p.sources === "object" ? Object.fromEntries(Object.entries(p.sources).filter(([,v]) => typeof v === "string")) : {} };
 }

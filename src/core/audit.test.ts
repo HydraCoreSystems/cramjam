@@ -700,3 +700,54 @@ describe("readiness counts what has not been answered as not shown", () => {
     expect(all).toBeLessThanOrEqual(100);
   });
 });
+
+describe("backup restore gaps", () => {
+  it("settings come back on a phone still on the defaults, and never over choices made on this phone", async () => {
+    const a = harness(); await a.store.init();
+    await a.store.runBuild({ text: material("settings"), courseId: null });
+    a.store.setSettings({ warmupHour: 7, dailyMinutes: 45 });
+    const file = await a.store.exportBackupFile(false);
+    const fresh = harness(); await fresh.store.init();
+    await fresh.store.importBackupFile(file);
+    expect(fresh.store.getState().settings).toMatchObject({ warmupHour: 7, dailyMinutes: 45 });
+    const chosen = harness(); await chosen.store.init();
+    chosen.store.setSettings({ warmupHour: 9 });
+    await chosen.store.importBackupFile(file);
+    expect(chosen.store.getState().settings.warmupHour).toBe(9);
+  });
+  it("review state comes back for a set that is already on the phone", async () => {
+    const a = harness(); await a.store.init();
+    await a.store.runBuild({ text: material("srs"), courseId: null });
+    const b = Object.values(a.store.getState().builds)[0];
+    a.store.reviewCard(b.cards[0].id, 3);
+    const file = await a.store.exportBackupFile(false);
+    const other = harness(); await other.store.init();
+    await other.store.importBackupFile(file);
+    // wipe only the review state, keep the set, then import again
+    (other.store.getState() as { srs: Record<string, unknown> }).srs = {};
+    await other.store.importBackupFile(file);
+    expect(other.store.getState().srs[b.cards[0].id]).toBeDefined();
+  });
+  it("nothing the sample produced travels in a backup", async () => {
+    const a = harness(); await a.store.init();
+    const { buildId } = a.store.addSample();
+    const sb = a.store.getState().builds[buildId];
+    a.store.reviewCard(sb.cards[0].id, 3);
+    a.store.recordAnswer(sb.questions[0], false, "sure", "drill");
+    a.store.markMistake(sb.questions[0].id, "misread");
+    const file = JSON.parse(await a.store.exportBackupFile(false));
+    expect(Object.keys(file.payload.srs)).toHaveLength(0);
+    expect(file.payload.answers).toHaveLength(0);
+    expect(file.payload.mistakes).toHaveLength(0);
+  });
+  it("a settings value that is not valid refuses the whole file", async () => {
+    const a = harness(); await a.store.init();
+    await a.store.runBuild({ text: material("badmeta"), courseId: null });
+    const f = JSON.parse(await a.store.exportBackupFile(false));
+    f.payload.activity = { "2026-12-01": "lots" };
+    const { createHash } = await import("node:crypto");
+    f.checksum = createHash("sha256").update(JSON.stringify(f.payload)).digest("hex");
+    const b = harness(); await b.store.init();
+    expect((await b.store.importBackupFile(JSON.stringify(f))).ok).toBe(false);
+  });
+});

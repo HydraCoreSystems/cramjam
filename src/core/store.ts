@@ -674,15 +674,23 @@ export class AppStore {
     const haveA = new Set(this.s.answers.map(keyOf));
     const haveM = new Set(this.s.mistakes.map(m => `${m.questionId}:${m.missedAt}`));
     const haveR = new Set(this.s.mock.reports.map(r => r.id));
-    const newIds = new Set(newBuilds.flatMap(b => [...b.cards.map(c => c.id)]));
-    const srs = { ...this.s.srs }; for (const [k, v] of Object.entries(p.srs)) if (!srs[k] && newIds.has(k)) srs[k] = v;
+    // Review state comes back for any card this phone has no state for yet, whether the set is new here or already here.
+    const cardIdsHere = new Set(Object.values(builds).flatMap(b => b.cards.map(c => c.id)));
+    const srs = { ...this.s.srs }; for (const [k, v] of Object.entries(p.srs)) if (!srs[k] && cardIdsHere.has(k)) srs[k] = v;
+    // Settings are the student's own choices: taken only on a phone still on the defaults, never over choices made here.
+    const untouched = JSON.stringify(this.s.settings) === JSON.stringify(DEFAULT_SETTINGS);
+    const settings = untouched ? { ...DEFAULT_SETTINGS, ...p.settings } : this.s.settings;
+    const activity = { ...this.s.activity }; for (const [day, n] of Object.entries(p.activity)) activity[day] = Math.max(activity[day] ?? 0, n);
+    const haveS = new Set(this.s.sessions.map(x => x.at));
+    const sessions = [...this.s.sessions, ...p.sessions.filter(x => !haveS.has(x.at))].slice(-500);
     for (const b of newBuilds) { const src = p.sources[b.id]; if (src) await this.d.kv.set(K.src(b.id), src).catch(() => this.markSaveFailed()); }
     this.commit({
       courses: [...this.s.courses, ...courses], builds, srs,
       answers: [...this.s.answers, ...p.answers.filter(a => !haveA.has(keyOf(a)))],
       mistakes: [...this.s.mistakes, ...p.mistakes.filter(m => !haveM.has(`${m.questionId}:${m.missedAt}`))],
       mock: { active: this.s.mock.active, reports: [...this.s.mock.reports, ...p.mock.reports.filter(r => !haveR.has(r.id))] },
-    }, ["courses", "builds", "srs", "answers", "mistakes", "mock"], newBuilds.map(b => b.id));
+      settings, activity, sessions,
+    }, ["courses", "builds", "srs", "answers", "mistakes", "mock", "meta"], newBuilds.map(b => b.id));
     await this.flush();
     void this.syncNotifications();
     return { ok: true, added: { courses: courses.length, builds: newBuilds.length } };

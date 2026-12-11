@@ -71,8 +71,8 @@ export default function Settings() {
       <Body>Save everything you made on this phone to one file: classes, study sets, practice and mock history. It never includes allowances, purchases or your sign in. Importing a file adds what is missing and never replaces or removes what is already here.</Body>
       <Row wrap>
         <Btn small kind="ghost" label="SAVE A BACKUP" onPress={() => Alert.alert("Include your source notes?", "Source notes are the material you pasted or uploaded. They make the file bigger and are needed to restore the Source box on each set.", [
-          { text: "Without notes", onPress: () => void store.exportBackupFile(false).then(shareBackupFile).catch(() => Alert.alert("Backup", "Finale could not make the backup file.")) },
-          { text: "With notes", onPress: () => void store.exportBackupFile(true).then(shareBackupFile).catch(() => Alert.alert("Backup", "Finale could not make the backup file.")) },
+          { text: "Without notes", onPress: () => void store.exportBackupFile(false).then(ok => { if (!ok) Alert.alert("Backup", "This phone cannot open the share sheet, so the backup file was not saved anywhere. Nothing changed."); }).catch(() => Alert.alert("Backup", "Finale could not make the backup file.")) },
+          { text: "With notes", onPress: () => void store.exportBackupFile(true).then(ok => { if (!ok) Alert.alert("Backup", "This phone cannot open the share sheet, so the backup file was not saved anywhere. Nothing changed."); }).catch(() => Alert.alert("Backup", "Finale could not make the backup file.")) },
           { text: "Cancel", style: "cancel" },
         ])} />
         <Btn small kind="ghost" label="IMPORT A BACKUP" onPress={async () => {
