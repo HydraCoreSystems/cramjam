@@ -4,7 +4,7 @@ import { Card } from "../components/Card";
 import { Badge, Body, Btn, Empty, H1, Kicker, Label, Note, Row, Screen } from "../components/ui";
 import { formatDay, formatTime } from "../core/dates";
 import { buildDayPlan, finalsBlocks, finalsTarget, gradeMath, planTargets, upcomingTests } from "../core/plan";
-import { weakFor } from "../core/selectors";
+import { coursesLike, weakFor } from "../core/selectors";
 import { useApp } from "../state/AppProvider";
 import { C } from "../theme";
 
@@ -13,11 +13,12 @@ export default function Plan() {
   const { scope = "all" } = useLocalSearchParams<{ scope?: string }>();
   const { store, state, now } = useApp();
   const courseId = scope === "all" ? undefined : scope;
-  const tests = upcomingTests(courseId ? state.courses.filter(c => c.id === courseId) : state.courses, now);
-  const targets = planTargets(state.courses, now, courseId);
+  const planCourses = coursesLike(state, courseId);
+  const tests = upcomingTests(courseId ? planCourses.filter(c => c.id === courseId) : planCourses, now);
+  const targets = planTargets(planCourses, now, courseId);
   const weak = weakFor(state, scope === "all" ? "all" : scope);
-  const days = buildDayPlan(targets, weak, now, state.settings.dailyMinutes);
-  const finals = finalsTarget(courseId ? state.courses.filter(c => c.id === courseId) : state.courses, now);
+  const days = buildDayPlan(targets, weak, now, state.settings.dailyMinutes, Object.fromEntries(planCourses.map(c => [c.id, weakFor(state, c.id)])));
+  const finals = finalsTarget(courseId ? planCourses.filter(c => c.id === courseId) : planCourses, now);
   const adjust = (d: number) => store.setSettings({ dailyMinutes: Math.min(180, Math.max(30, state.settings.dailyMinutes + d)) });
 
   return (
@@ -26,7 +27,7 @@ export default function Plan() {
       <H1>Day by day</H1>
       <Body>Bigger tests get more of your time, and the closer they are the more it matters. Weak topics come first.</Body>
       {!targets.length ? (
-        <Empty title="No dated exam or quiz yet" body="Add an exam or quiz date to a course. The plan builds itself from the dates and grading weights." action={state.courses[0] ? <Btn label="EDIT COURSE DATES" onPress={() => router.replace({ pathname: "/courses/[id]", params: { id: state.courses[0].id } })} /> : <Btn label="ADD A SYLLABUS" onPress={() => router.replace("/course")} />} />
+        <Empty title="No dated exam or quiz yet" body="Add an exam or quiz date to a course. The plan builds itself from the dates and grading weights." action={coursesLike(state)[0] ? <Btn label="EDIT COURSE DATES" onPress={() => router.replace({ pathname: "/courses/[id]", params: { id: coursesLike(state)[0].id } })} /> : <Btn label="ADD A SYLLABUS" onPress={() => router.replace("/course")} />} />
       ) : (
         <>
           <Card title="WHAT'S AT STAKE" accent={C.yellow}>
@@ -65,7 +66,7 @@ export default function Plan() {
               {d.topics.length ? <Text style={{ color: C.yellow, fontWeight: "800" }}>Focus: {d.topics.join(", ")}</Text> : null}
             </Card>
           ))}
-          <Note tone="info">Reminders for your exams and due dates are local notifications on this device.</Note>
+          <Note tone="info">Reminders for your exams and due dates are local notifications on this device. Finale sets them up to 90 days ahead and refreshes them every time the app opens, so a far off final is picked up as it comes inside that window.</Note>
         </>
       )}
     </Screen>

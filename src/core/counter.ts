@@ -41,9 +41,12 @@ export const counterNow = (c: Counter, now: number): Counter => normalizeCounter
 
 /**
  * Two copies of the counter (Keychain and app storage) merged. Same month: larger per field. Different months:
- * the newer month's counts win. A copy with no month yields to the other.
+ * the newer month's counts win. A copy with no month (written before the allowance became monthly) always yields to a
+ * dated copy, so an old copy can never add counts to a month it knows nothing about. Two copies with no month take the larger.
  */
 export function mergeCounters(a: Counter, b: Counter): Counter {
+  if (!a.month && b.month) return b;
+  if (!b.month && a.month) return a;
   if (!a.month || !b.month || a.month === b.month) {
     return { month: a.month || b.month, builds: Math.max(a.builds, b.builds), courses: Math.max(a.courses, b.courses), mocks: Math.max(a.mocks, b.mocks) };
   }

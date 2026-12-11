@@ -202,7 +202,37 @@ export function checkAnswer(q: Question, response: string | { left: string; righ
     return q.pairs.length === response.length && q.pairs.every(p => response.some(r => r.left === p.left && r.right === p.right));
   }
   if (typeof response !== "string") return false;
-  return normalizeText(response) === normalizeText(q.answer);
+  if (normalizeText(response) === normalizeText(q.answer)) return true;
+  return sameNumber(response, q.answer);
+}
+
+interface Quantity { value: number; percent: boolean; unit: string }
+
+/**
+ * Reads "1,200", "0.5", "1/2", "50%", "3 mol" and "1.0e3 g" as a quantity. Null when the whole answer is not one number
+ * with an optional unit, so words and dates are never read as numbers.
+ */
+export function readQuantity(raw: string): Quantity | null {
+  const t = raw.trim().toLowerCase().replace(/\u2212/g, "-").replace(/(?<=\d),(?=\d{3}(\D|$))/g, "");
+  const m = /^([-+]?\d*\.?\d+(?:e[-+]?\d+)?)(?:\s*\/\s*(\d*\.?\d+))?\s*(%)?\s*([a-z\u00b5\u00b0\u00b2\u00b3/ ]*)$/.exec(t);
+  if (!m) return null;
+  let value = Number(m[1]);
+  if (m[2] !== undefined) { const d = Number(m[2]); if (!d) return null; value /= d; }
+  if (!Number.isFinite(value)) return null;
+  return { value, percent: !!m[3], unit: (m[4] ?? "").replace(/\s+/g, " ").trim() };
+}
+
+const close = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+
+/** Equal numbers in different forms: 0.5, 1/2, 50% and 50 percent forms. Different units never match; a missing unit does. */
+export function sameNumber(a: string, b: string): boolean {
+  const x = readQuantity(a); const y = readQuantity(b);
+  if (!x || !y) return false;
+  if (x.unit && y.unit && x.unit !== y.unit) return false;
+  if (close(x.value, y.value)) return true;
+  // 50% is 0.5 as a fraction of one, but "50%" and "50" are the same number written with and without the sign.
+  if (x.percent !== y.percent) return x.percent ? close(x.value / 100, y.value) : close(y.value / 100, x.value);
+  return false;
 }
 
 // Mock exam ------------------------------------------------------------------
@@ -221,7 +251,7 @@ function seeded(seed: number) {
 }
 
 /** Builds a mock exam from the local bank. Same seed, same exam. No AI call. */
-export function assembleMock(bank: Question[], length: number, difficulty: MockDifficulty, seed: number): Question[] {
+export function assembleMock(bank: Question[], length: number, difficulty: MockDifficulty, seed: number, recentQuestionIds: string[] = []): Question[] {
   const want = difficulty === "easy" ? [1, 2] : difficulty === "hard" ? [3, 2] : [1, 2, 3];
   const rnd = seeded(seed);
   const shuffle = <T,>(xs: T[]) => {
@@ -234,8 +264,11 @@ export function assembleMock(bank: Question[], length: number, difficulty: MockD
   };
   const rank = (q: Question) => { const i = want.indexOf(q.difficulty ?? 2); return i < 0 ? want.length : i; };
   const pool = shuffle(bank);
-  pool.sort((a, b) => rank(a) - rank(b));
-  return shuffle(pool.slice(0, length));
+  // Questions sat in a recent mock go last, so a repeat mock is new material first and only
+  // reuses questions when the bank cannot fill the length without them.
+  const recent = new Set(recentQuestionIds);
+  pool.sort((a, b) => Number(recent.has(a.id)) - Number(recent.has(b.id)) || rank(a) - rank(b));
+  return shuffle(pool.slice(0, Math.max(0, length)));
 }
 
 export interface MockResult { questionId: string; response: string | { left: string; right: string }[] | null; correct: boolean; confidence: "sure" | "guessing"; timedOut: boolean }
@@ -275,4 +308,11 @@ export function gradeMock(id: string, courseId: string | null, at: number, quest
     calibrationGap: calibration(answers).gap,
     missed,
   };
+}
+
+/** One page of history, newest first, nothing deleted. */
+export function pageHistory<T>(items: T[], page: number, perPage = 10): { items: T[]; page: number; pages: number } {
+  const pages = Math.max(1, Math.ceil(items.length / perPage));
+  const p = Math.min(Math.max(0, page), pages - 1);
+  return { items: [...items].reverse().slice(p * perPage, p * perPage + perPage), page: p, pages };
 }

@@ -1,6 +1,7 @@
 /** Only text goes up, capped per call. The server stays the authority on its own bounds. */
 export const MAX_BUILD_CHARS = 60_000;
-export const MAX_SYLLABUS_CHARS = 40_000;
+/** The one syllabus limit, the same number on the server (maxSyllabusTextChars). Paste, PDF and deck text all pass through it. */
+export const MAX_SYLLABUS_CHARS = 30_000;
 /** Below this there is not enough material to build a study set from. */
 export const MIN_BUILD_CHARS = 200;
 

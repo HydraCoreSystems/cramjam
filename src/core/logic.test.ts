@@ -221,11 +221,12 @@ describe("plan, Finals Mode and notifications", () => {
   it("lays the plan out day by day to the exam, heavier test first when days are equal", () => {
     const courses = [course([exam("Final", "2026-11-14", 40), exam("Quiz", "2026-11-14", 5, "quiz")])];
     const days = buildDayPlan(planTargets(courses, T0), ["Cells", "Genes"], T0, 60);
-    expect(days).toHaveLength(6);
+    expect(days).toHaveLength(7); // the day of the exam still gets its session
+    expect(days.every(d => d.total === 60)).toBe(true); // every day adds up to the chosen minutes exactly
     expect(days[0].targets[0].id).toBe("Final");
     expect(days[0].targets[0].minutes).toBeGreaterThan(days[0].targets[1].minutes);
     expect(days[0].topics).toEqual(["Cells", "Genes"]);
-    expect(days.at(-1)!.date).toBe("2026-11-13");
+    expect(days.at(-1)!.date).toBe("2026-11-14");
   });
 
   it("adds a nearer, lighter quiz to the plan only on the days before it", () => {
@@ -255,7 +256,8 @@ describe("plan, Finals Mode and notifications", () => {
     expect(dated.some(d => d.id.includes(":Old:"))).toBe(false);
     expect(dated.every(d => d.at > T0)).toBe(true);
     expect(dated.some(d => d.id.includes(":Lab:"))).toBe(true);
-    expect(planDailyNotifications({ warmupEnabled: true, warmupHour: 18, hasUpcomingTest: true }).map(d => d.id)).toHaveLength(2);
+    expect(planDailyNotifications({ warmupEnabled: true, warmupHour: 18, hasUpcomingTest: true, hasQuestions: true }).map(d => d.id)).toHaveLength(2);
+    expect(planDailyNotifications({ warmupEnabled: true, warmupHour: 18, hasUpcomingTest: true, hasQuestions: false }).map(d => d.id)).toEqual(["cj:daily:plan"]); // no questions, no Daily Five
     expect(planDailyNotifications({ warmupEnabled: false, warmupHour: 18, hasUpcomingTest: false })).toHaveLength(0);
   });
 

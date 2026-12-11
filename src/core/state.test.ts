@@ -50,14 +50,21 @@ describe("counter persistence used by the state layer", () => {
     expect(Object.keys(b.store.getState().builds)).toHaveLength(1);
   });
 
-  it("a failing write to one copy never loses the other", async () => {
+  it("a write that fails on this phone spends nothing, and asking again counts once", async () => {
     const h = harness();
     await h.store.init();
     h.app.failWrites = true;
-    await h.store.runBuild({ text: material("keychain only"), courseId: null });
+    const out = await h.store.runBuild({ text: material("keychain only"), courseId: null });
+    expect(out.status).toBe("error");
+    if (out.status === "error") expect(out.message).toContain("could not save this build request");
+    expect(h.buildCalls).toHaveLength(0);
+    expect(JSON.parse(h.chain.data.get(COUNTER_KEY)!).builds).toBe(0); // no spend at all
+    expect(h.store.getState().counter.builds).toBe(0);
+    expect(Object.keys(h.store.getState().builds)).toHaveLength(0);
+    h.app.failWrites = false;
+    const again = await h.store.runBuild({ text: material("keychain only"), courseId: null });
+    expect(again.status).toBe("ok");
     expect(JSON.parse(h.chain.data.get(COUNTER_KEY)!).builds).toBe(1);
-    expect(h.store.getState().saveFailed).toBe(true); // and the student is told
-    expect(Object.keys(h.store.getState().builds)).toHaveLength(1); // the build is still in memory
   });
 });
 
@@ -126,12 +133,12 @@ describe("sign in, honest failures, and spending only on success", () => {
     expect((await h.store.runBuild({ text: material("x"), courseId: null })).status).toBe("ok");
   });
 
-  it("an unreachable server says so plainly and spends nothing", async () => {
+  it("an unreachable server reports unknown server spend and leaves local allowance alone", async () => {
     const h = harness({ api: { build: async () => { throw new ApiError("unreachable", "x"); } } });
     await h.store.init();
     const out = await h.store.runBuild({ text: material("down"), courseId: null });
     expect(out.status).toBe("error");
-    if (out.status === "error") expect(out.message).toContain("can't reach its server");
+    if (out.status === "error") expect(out.message).toContain("can't tell whether");
     expect(h.store.getState().counter.builds).toBe(0);
   });
 
@@ -151,13 +158,13 @@ describe("sign in, honest failures, and spending only on success", () => {
     expect(h.store.getState().counter.builds).toBe(0);
   });
 
-  it("sends the contract body: fingerprint, text, courseName, examDate", async () => {
+  it("sends the contract body: fingerprint, text, courseName, courseId, examDate", async () => {
     const h = harness();
     await h.store.init();
     const c = await h.store.confirmCourse(draftOf("BIO 201"));
     if (!c.ok) throw new Error("course");
     await h.store.runBuild({ text: material("body"), courseId: c.course.id });
-    expect(Object.keys(h.buildCalls[0]).sort()).toEqual(["courseName", "examDate", "fingerprint", "source", "text"]);
+    expect(Object.keys(h.buildCalls[0]).sort()).toEqual(["courseId", "courseName", "examDate", "fingerprint", "requestId", "source", "text"]);
     expect(h.buildCalls[0].courseName).toBe("BIO 201");
     expect(h.buildCalls[0].examDate).toBe("2026-12-10");
     expect(h.buildCalls[0].fingerprint).toMatch(/^[0-9a-f]{64}$/);

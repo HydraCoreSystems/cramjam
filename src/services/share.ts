@@ -16,6 +16,17 @@ export async function shareDeckFile(title: string, json: string): Promise<boolea
   return true;
 }
 
+/** Writes a backup file and opens the share sheet so the student can save it anywhere. */
+export async function shareBackupFile(json: string): Promise<boolean> {
+  const file = new File(Paths.cache, "finale-backup.json");
+  if (file.exists) file.delete();
+  file.create();
+  file.write(json);
+  if (!(await Sharing.isAvailableAsync())) return false;
+  await Sharing.shareAsync(file.uri, { mimeType: "application/json", dialogTitle: "Save your Finale backup", UTI: "public.json" });
+  return true;
+}
+
 /** Prints or saves the facts sheet as a PDF through the system print dialog. */
 export async function printHtml(html: string): Promise<void> {
   await Print.printAsync({ html });

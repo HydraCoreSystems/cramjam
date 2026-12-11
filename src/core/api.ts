@@ -1,7 +1,7 @@
 import { SourcePointer } from "./study";
 import { normalizePointer } from "./build";
 
-/** "rejected" is a 400 or 413: the server refused this input and sent plain words saying why (carried in message). */
+/** "rejected" is a 400, 409, 413 or 422: the server refused this input and sent plain words saying why (carried in message). A 409 is a job already running for this account, so it never earns a "nothing was spent" promise. */
 export type ApiErrorKind = "unreachable" | "unauthorized" | "limit" | "server" | "bad-response" | "rejected";
 
 export class ApiError extends Error {
@@ -11,7 +11,19 @@ export class ApiError extends Error {
 }
 
 /** `source` is where the app drew the build from: the monthly free allowance, a Pro plan, or a Finals Boost. */
-export interface BuildRequest { fingerprint: string; text: string; courseName: string; examDate: string | null; source?: "free" | "pro" | "boost" }
+export interface BuildRequest { requestId?: string; fingerprint: string; text: string; courseName: string; /** The class's own id, so two classes with the same name never share a set. */ courseId?: string | null; examDate: string | null; source?: "free" | "pro" | "boost" }
+export type BuildReceipt =
+  | { source: "free" | "pro" | "boost"; counted: true }
+  | { source: null; counted: false };
+
+export function buildReceipt(raw: unknown, requestId: string): BuildReceipt | null {
+  const receipt = (raw as { receipt?: { requestId?: unknown; source?: unknown; counted?: unknown; replayed?: unknown } } | null)?.receipt;
+  if (receipt?.requestId !== requestId || typeof receipt.replayed !== "boolean") return null;
+  const { source, counted } = receipt;
+  if (counted === true && (source === "free" || source === "pro" || source === "boost")) return { source, counted };
+  return counted === false && source === null ? { source, counted } : null;
+}
+
 export type AskMode = "teachback" | "tutor" | "simpler";
 export interface AskRequest { mode: AskMode; question: string; chunks: string[] }
 export interface AskResponse { answer: string; sourcePointers: SourcePointer[] }
@@ -22,7 +34,16 @@ export interface TranscribeRequest { pathname: string; filename: string; duratio
 export interface TranscribeResult { text: string; durationSeconds: number }
 
 /** What the server holds for this account after checking purchases with Google Play or the App Store. */
-export interface ServerEntitlement { tier: "free" | "pro"; until: number | null; boostLeft: number }
+export interface ServerEntitlement {
+  tier: "free" | "pro"; until: number | null; boostLeft: number;
+  /** Study Builds this account paid from Pro this month on the server. Null from an older server. */
+  proBuildsThisMonth?: number | null;
+  /** The month the server counted in, as YYYY-MM in UTC. Null from an older server. */
+  month?: string | null;
+  /** Whether free accounts can read recordings. Null from an older server (treated as not known). */
+  freeAudio?: boolean | null;
+  limits?: { monthlyBuilds: number; monthlySyllabuses: number; monthlyAsks: number; monthlyTranscribeCeiling: number } | null;
+}
 export interface PurchaseClaim { platform: "google" | "apple"; productId: string; token: string }
 
 export interface Api {
@@ -55,7 +76,10 @@ export interface ApiOptions {
   timeoutMs?: { build: number; syllabus: number; ask: number; account?: number; upload?: number; extract?: number; transcribe?: number };
 }
 
-const DEFAULT_TIMEOUT: { build: number; syllabus: number; ask: number; account?: number; upload?: number; extract?: number; transcribe?: number } = { build: 120_000, syllabus: 60_000, ask: 60_000, account: 30_000, upload: 300_000, extract: 60_000, transcribe: 300_000 };
+// The server allows its provider 100 seconds for a build, a syllabus and an ask alike, so the phone must wait
+// longer than that on all three: hanging up at 60 seconds left the server finishing, and counting, a job the
+// student was told had failed. Transcription keeps its longer window. Function limits are the server desk's record.
+const DEFAULT_TIMEOUT: { build: number; syllabus: number; ask: number; account?: number; upload?: number; extract?: number; transcribe?: number } = { build: 120_000, syllabus: 120_000, ask: 120_000, account: 30_000, upload: 300_000, extract: 60_000, transcribe: 300_000 };
 
 export function createApi(opts: ApiOptions): Api {
   const f: typeof fetch = opts.fetchImpl ?? ((...a) => fetch(...a));
@@ -96,9 +120,14 @@ export function createApi(opts: ApiOptions): Api {
   }
 
   const entitlementOf = (raw: unknown): ServerEntitlement => {
-    const r = raw as { tier?: unknown; until?: unknown; boostLeft?: unknown } | null;
+    const r = raw as { tier?: unknown; until?: unknown; boostLeft?: unknown; proBuildsThisMonth?: unknown; month?: unknown; freeAudio?: unknown; limits?: unknown } | null;
     if ((r?.tier !== "free" && r?.tier !== "pro") || typeof r.boostLeft !== "number") throw new ApiError("bad-response", "The server sent back something Finale could not read.");
-    return { tier: r.tier, until: typeof r.until === "number" ? r.until : null, boostLeft: Math.max(0, Math.floor(r.boostLeft)) };
+    return { tier: r.tier, until: typeof r.until === "number" ? r.until : null, boostLeft: Math.max(0, Math.floor(r.boostLeft)),
+      proBuildsThisMonth: typeof r.proBuildsThisMonth === "number" && r.proBuildsThisMonth >= 0 ? Math.floor(r.proBuildsThisMonth) : null,
+      month: typeof r.month === "string" && /^\d{4}-\d{2}$/.test(r.month) ? r.month : null,
+      freeAudio: typeof r.freeAudio === "boolean" ? r.freeAudio : null,
+      limits: (() => { const l = r.limits as Record<string, unknown> | null; const ks = ["monthlyBuilds","monthlySyllabuses","monthlyAsks","monthlyTranscribeCeiling"] as const;
+        return l && ks.every(k => typeof l[k] === "number" && (l[k] as number) > 0) ? Object.fromEntries(ks.map(k => [k, l[k]])) as ServerEntitlement["limits"] : null; })() };
   };
 
   return {
@@ -146,9 +175,27 @@ export function createApi(opts: ApiOptions): Api {
   };
 }
 
-/** Plain words for the student. Used wherever a call fails; nothing is spent on any failure. */
+/**
+ * Plain words for the student. "Nothing was spent" is only printed where it is proved: a refusal before any work,
+ * or a failure before the study set was made. A build whose answer never reached the phone is different: the
+ * server may have finished it, so those messages say what is true. Asking again returns the same set and counts once.
+ */
 export function describeApiError(e: unknown, what: "build" | "syllabus" | "ask" | "account" | "extract" | "transcribe"): string {
-  if (e instanceof ApiError && e.kind === "rejected" && what !== "account") return /nothing was spent/i.test(e.message) ? e.message : `${e.message} Nothing was spent.`;
+  if (what === "build") {
+    const retry = "Finale can't tell whether this Study Build was counted. Try again within 7 days with the material, class and exam date unchanged. After 7 days a retry may count as a new build.";
+    if (e instanceof ApiError && e.kind === "rejected") {
+      return e.status === 409 ? `${e.message} ${retry}` : e.message;
+    }
+    if (e instanceof ApiError && (e.kind === "limit" || e.kind === "unauthorized")) return e.message;
+    const detail = e instanceof ApiError && e.kind === "bad-response"
+      ? "Finale couldn't confirm the study set. The server must support build receipts."
+      : "Finale didn't get a confirmed answer from the server.";
+    return `${detail} ${retry}`;
+  }
+  if (e instanceof ApiError && e.kind === "rejected" && e.status === 409 && what !== "account") {
+    return `${e.message} Try again in a moment.`;
+  }
+  if (e instanceof ApiError && e.kind === "rejected" && what !== "account") return /nothing was (uploaded or )?spent/i.test(e.message) ? e.message : `${e.message} Nothing was spent.`;
   if (what === "extract" || what === "transcribe") return describeFileError(e, what);
   if (!(e instanceof ApiError)) return what === "account" ? "Something went wrong. Nothing was deleted. Try again." : "Something went wrong. Nothing was spent. Try again.";
   if (what === "account") {
@@ -158,13 +205,11 @@ export function describeApiError(e: unknown, what: "build" | "syllabus" | "ask" 
   }
   switch (e.kind) {
     case "unreachable":
-      return what === "build"
-        ? "Finale can't reach its server right now, so a new study set can't be made. Nothing was spent. Everything you've already built still works."
-        : what === "syllabus"
-          ? "Finale can't reach its server right now, so the syllabus can't be read. You can add the dates by hand instead. No Study Build is used."
-          : "Finale can't reach its server right now, so this can't be answered. Your saved material still works.";
+      return what === "syllabus"
+        ? "Finale can't reach its server right now, so the syllabus can't be read. You can add the dates by hand instead. No Study Build is used."
+        : "Finale can't reach its server right now, so this can't be answered. Your saved material still works.";
     case "unauthorized":
-      return "Your sign in has expired. Sign in again, then retry. Nothing was spent.";
+      return "Finale needs you signed in for this, or your sign in has expired. Sign in, then retry. Nothing was spent.";
     case "limit":
       return "You've reached an allowance for now. Nothing was spent.";
     case "bad-response":
@@ -179,15 +224,19 @@ function describeFileError(e: unknown, what: "extract" | "transcribe"): string {
   const noun = what === "extract" ? "file" : "recording";
   if (!(e instanceof ApiError)) return `Something went wrong reading that ${noun}. Nothing was spent. Try again.`;
   switch (e.kind) {
+    case "rejected":
+      // The server said why in plain words, and it only says "nothing was uploaded or spent" when that is so.
+      return /nothing was (uploaded|spent)/i.test(e.message) ? e.message : `${e.message} Nothing was spent.`;
     case "unreachable":
       return `Finale can't reach its server right now, so the ${noun} can't be read. Nothing was spent. You can paste the text instead.`;
     case "unauthorized":
-      return "Your sign in has expired. Sign in again, then retry. Nothing was spent.";
+      return "Finale needs you signed in for this, or your sign in has expired. Sign in, then retry. Nothing was spent.";
     case "limit":
-      return what === "transcribe" ? "You've used this month's free transcription minutes. They refill next month, and Finale Pro has no monthly cap on them. Nothing was spent." : "You've reached an allowance for now. Nothing was spent.";
+      return what === "transcribe" ? "This month's transcription allowance is used up, and it starts over next month. Nothing was spent." : "You've reached an allowance for now. Nothing was spent.";
     case "bad-response":
       return `The server sent back something Finale couldn't use. Nothing was spent. Try again in a moment.`;
     default:
-      return what === "transcribe" ? "Transcription isn't available right now. Nothing was spent. Try again in a moment." : "Reading files isn't available right now. Nothing was spent. Try again in a moment, or paste the text.";
+      return what === "transcribe" && e.status === 503 ? "Lecture transcription isn't switched on for this account right now. Nothing was spent. You can paste the text instead."
+        : what === "transcribe" ? "Transcription isn't available right now. Nothing was spent. Try again in a moment." : "Reading files isn't available right now. Nothing was spent. Try again in a moment, or paste the text.";
   }
 }

@@ -7,7 +7,7 @@ import { openPaywall } from "../components/Paywall";
 import { Badge, Body, Btn, Empty, Kicker, Label, Note, Ring, Screen, Spinner, Sticker } from "../components/ui";
 import { countdownLabel, formatDay, formatTime } from "../core/dates";
 import { finalsBlocks, gradeMath } from "../core/plan";
-import { allowanceView, dueInfo, homeModel, courseReadiness, showTour, streakOf, weakFor } from "../core/selectors";
+import { allowanceView, dueInfo, homeModel, courseReadiness, readinessCoverage, coverageText, realCourses, showTour, streakOf, weakFor } from "../core/selectors";
 import { pickDeckText } from "../services/intake";
 import { useApp } from "../state/AppProvider";
 import { C } from "../theme";
@@ -48,7 +48,7 @@ export default function Home() {
     <View style={s.head}>
       <View style={{ flex: 1 }}>
         <Wordmark size={20} />
-        <Text style={s.hello} numberOfLines={1}>{state.courses.length === 1 ? state.courses[0].name : state.courses.length > 1 ? "YOUR CLASSES" : "LET'S START"}</Text>
+        <Text style={s.hello} numberOfLines={1}>{realCourses(state).length === 1 ? realCourses(state)[0].name : realCourses(state).length > 1 ? "YOUR CLASSES" : "LET'S START"}</Text>
       </View>
       <Pressable onPress={() => router.push("/settings")} accessibilityLabel="Settings" hitSlop={10}><Text style={s.gear}>⚙</Text></Pressable>
       <Sticker top={streak.todayDone ? "STREAK" : "STREAK"} big={String(streak.streak)} color={streak.streak > 0 ? C.violet : C.dim} />
@@ -138,13 +138,13 @@ export default function Home() {
             </View>
             <Ring value={ready} />
           </View>
-          {ready == null ? <Body>Readiness starts after you answer your first practice question.</Body> : null}
+          {ready == null ? <Body>Readiness starts after you answer your first practice question.</Body> : <Body>{`Readiness ${ready}, ${coverageText(readinessCoverage(state, next?.courseId ?? "all"))}.`}</Body>}
           {mainAction ? <Btn label={mainAction.label} onPress={mainAction.go} /> : null}
         </Card>
       ) : (
         <Card title="NO DATED TEST YET" accent={C.yellow}>
           <Body>Add an exam or quiz date to a course and the countdown, plan and Finals Mode switch on by themselves.</Body>
-          {state.courses[0] ? <Btn kind="ghost" label="EDIT COURSE DATES" onPress={() => router.push({ pathname: "/courses/[id]", params: { id: state.courses[0].id } })} /> : null}
+          {realCourses(state)[0] ? <Btn kind="ghost" label="EDIT COURSE DATES" onPress={() => router.push({ pathname: "/courses/[id]", params: { id: realCourses(state)[0].id } })} /> : null}
         </Card>
       )}
 
@@ -186,7 +186,7 @@ export default function Home() {
           {state.courses.map(c => (
             <Pressable key={c.id} style={s.course} onPress={() => router.push({ pathname: "/courses/[id]", params: { id: c.id } })} accessibilityRole="button">
               <Text style={s.courseName}>{c.name}</Text>
-              <Text style={s.miniSub}>{courseReadiness(state, c.id) == null ? "READINESS NOT STARTED" : `READINESS ${courseReadiness(state, c.id)}`}</Text>
+              <Text style={s.miniSub}>{courseReadiness(state, c.id) == null ? "READINESS NOT STARTED" : `READINESS ${courseReadiness(state, c.id)} · ${readinessCoverage(state, c.id).answered}/${readinessCoverage(state, c.id).total} ANSWERED`}</Text>
             </Pressable>
           ))}
         </>

@@ -67,7 +67,7 @@ export default function BuildView() {
     if (!ok) Alert.alert("Sharing isn't available", "This device can't open the share sheet.");
   };
 
-  const del = () => Alert.alert("Delete this study set?", "Its cards, questions and source text are removed from this device. Your Study Build count does not change.", [
+  const del = () => Alert.alert(build.origin === "sample" ? "Remove the sample?" : "Delete this study set?", build.origin === "sample" ? "This removes the sample class, its study set and everything you did in it. Your own classes, results and allowances are not touched." : "Its cards, questions and source text are removed from this device. Your Study Build count does not change.", [
     { text: "Cancel", style: "cancel" },
     { text: "Delete", style: "destructive", onPress: () => { store.deleteBuild(build.id); router.replace("/"); } },
   ]);
@@ -112,6 +112,7 @@ export default function BuildView() {
               <Label>{c.topic.toUpperCase()}</Label>
               <Text style={{ color: C.white, fontWeight: "800", fontSize: 16 }}>{c.front}</Text>
               <Text style={{ color: C.lavender, lineHeight: 21 }}>{c.back}</Text>
+              <Btn small kind="ghost" label="REMOVE THIS CARD" onPress={() => Alert.alert("Remove this card?", "Use this for a card that is wrong or unclear. The card and its review history are removed from this device. Your Study Build count does not change.", [{ text: "Remove", style: "destructive", onPress: () => store.deleteCard(c.id) }, { text: "Keep", style: "cancel" }])} />
             </Card>
           ))}
           {build.cards.length > 60 ? <Body>Showing 60 of {build.cards.length}. Review mode covers them all.</Body> : null}
@@ -133,7 +134,10 @@ export default function BuildView() {
                   <SourceBox buildId={build.origin === "imported" || build.origin === "sample" ? null : build.id} pointer={q.source} />
                 </>
               ) : null}
-              <Btn small kind="ghost" label={open === q.id ? "HIDE ANSWER" : "SHOW ANSWER"} onPress={() => setOpen(open === q.id ? null : q.id)} />
+              <Row wrap>
+                <Btn small kind="ghost" label={open === q.id ? "HIDE ANSWER" : "SHOW ANSWER"} onPress={() => setOpen(open === q.id ? null : q.id)} />
+                <Btn small kind="ghost" label="REMOVE THIS QUESTION" onPress={() => Alert.alert("Remove this question?", "Use this for a question that is wrong or unclear. It leaves your quizzes and mocks, and its mistake record goes with it. Past answers stay in your history. Your Study Build count does not change.", [{ text: "Remove", style: "destructive", onPress: () => { if (!store.deleteQuestion(q.id)) Alert.alert("Not now", "This question is part of a mock exam in progress. Finish the mock first."); } }, { text: "Keep", style: "cancel" }])} />
+              </Row>
             </Card>
           ))}
           {!build.questions.length ? <Empty title="No questions in this set" body="This study set came back without practice questions." /> : null}

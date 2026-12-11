@@ -1,0 +1,37 @@
+name: Proof (tsc, full tests, lint)
+
+# Reruns the app proof and prints the exact output into the log and an artifact, so the desk can read counts without
+# trusting a report. Nothing here builds a store bundle, merges, deploys or publishes.
+on:
+  workflow_dispatch:
+  pull_request:
+
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install from the lockfile
+        run: npm ci
+      - name: Type check
+        run: npx tsc --noEmit 2>&1 | tee tsc-output.txt; test "${PIPESTATUS[0]}" -eq 0
+        shell: bash
+      - name: Full test suite, including the rendered screen tests
+        run: npx vitest run --reporter=verbose 2>&1 | tee vitest-output.txt; test "${PIPESTATUS[0]}" -eq 0
+        shell: bash
+      - name: Lint of src (errors fail, warnings are listed; scripts/asc.mjs is outside it and has 9 older errors, untouched)
+        run: npx eslint src 2>&1 | tee eslint-output.txt; test "${PIPESTATUS[0]}" -eq 0
+        shell: bash
+      - name: Keep the output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-proof-output
+          path: |
+            tsc-output.txt
+            vitest-output.txt
+            eslint-output.txt

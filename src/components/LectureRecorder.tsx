@@ -22,7 +22,7 @@ export interface FinishedRecording { uri: string; seconds: number }
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 /** Record a lecture in the app. Only mounted inside the Study Build intake screen. Stops itself at 45 minutes. */
-export function LectureRecorder({ onDone, onProblem }: { onDone: (r: FinishedRecording) => void; onProblem: (message: string) => void }) {
+export function LectureRecorder({ onDone, onProblem, beforeStart }: { onDone: (r: FinishedRecording) => void; onProblem: (message: string) => void; /** Return false to stop before the microphone opens, for example when the account is needed first. */ beforeStart?: () => Promise<boolean> }) {
   const recorder = useAudioRecorder(LECTURE_RECORDING);
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
@@ -59,6 +59,7 @@ export function LectureRecorder({ onDone, onProblem }: { onDone: (r: FinishedRec
   }, [recording]);
 
   const start = async () => {
+    if (beforeStart && !(await beforeStart())) return;
     const perm = (await getRecordingPermissionsAsync()).granted ? { granted: true } : await requestRecordingPermissionsAsync();
     if (!perm.granted) { onProblem("Microphone access is off. You can turn it on in Settings, or pick an audio file you already have."); return; }
     try {

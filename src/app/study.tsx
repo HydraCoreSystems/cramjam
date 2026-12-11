@@ -5,7 +5,7 @@ import { Card } from "../components/Card";
 import { QuestionInput, Response, hasResponse } from "../components/QuestionInput";
 import { SourceBox } from "../components/SourceBox";
 import { Badge, Body, Btn, Chip, Empty, Kicker, Label, Note, Row, Screen } from "../components/ui";
-import { bankOf, courseReadiness, weakFor } from "../core/selectors";
+import { bankOf, courseReadiness, coverageText, readinessCoverage, weakFor } from "../core/selectors";
 import { MISTAKE_REASONS, Question, assembleMock, checkAnswer, dueRetests, drillQueue, openMistakes } from "../core/study";
 import { useApp } from "../state/AppProvider";
 import { C } from "../theme";
@@ -67,7 +67,7 @@ export default function Study() {
       <Screen>
         <Kicker color={C.green}>{TITLE[mode]} DONE</Kicker>
         <Text style={s.big}>{score.right} of {score.total} right</Text>
-        <Body>{ready == null ? "" : `Readiness is now ${ready}. It moves only with answers you actually get right.`}</Body>
+        <Body>{ready == null ? "" : `Readiness is now ${ready}, ${coverageText(readinessCoverage(state, scope === "all" ? "all" : scope))}. It moves only with answers you actually get right.`}</Body>
         <Btn label="DRILL AGAIN" onPress={() => router.replace({ pathname: "/study", params: { mode: "drill", scope } })} />
         <Btn kind="ghost" label="MISTAKE BOOK" onPress={() => router.replace("/mistakes")} />
         <Btn kind="ghost" label="HOME" onPress={() => router.replace("/")} />

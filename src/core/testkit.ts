@@ -29,6 +29,7 @@ export const rawKV = (m: MemKV): StringKV => ({
 export const sha256 = async (s: string) => createHash("sha256").update(s).digest("hex");
 
 export const goodBuild = (req: BuildRequest) => ({
+  receipt: { requestId: req.requestId, source: req.source ?? "free", counted: true, replayed: false },
   title: `Set for ${req.courseName || "notes"}`,
   summary: "# Summary\n## Cells\n- **Mitochondria** make ATP.\n## Genes\n- DNA codes proteins.",
   cards: [

@@ -100,7 +100,7 @@ function normalizeQuestion(raw: unknown, prefix: string, i: number): Question | 
   };
 }
 
-export interface NormalizeContext { id: string; hash: string; courseId: string | null; courseName: string; now: number; origin: FullBuild["origin"] }
+export interface NormalizeContext { id: string; hash: string; courseId: string | null; courseName: string; now: number; origin: FullBuild["origin"]; /** Student material, when this build came from material. Quotes not in it are dropped. */ sourceText?: string }
 
 /**
  * Validates whatever the server sent and shapes it into a FullBuild. Malformed single entries are
@@ -146,8 +146,25 @@ export function normalizeBuild(raw: unknown, ctx: NormalizeContext): FullBuild {
     courseId: ctx.courseId, courseName: ctx.courseName,
     title: str(r.title) || ctx.courseName || "Study set",
     createdAt: ctx.now, origin: ctx.origin,
-    summary, questions, cards, facts, likely,
+    summary,
+    questions: questions.map(q => ({ ...q, source: verifiedPointer(q.source, ctx.sourceText) })),
+    cards: cards.map(c => ({ ...c, source: verifiedPointer(c.source, ctx.sourceText) })),
+    facts: facts.map(x => ({ ...x, source: verifiedPointer(x.source, ctx.sourceText) })),
+    likely: likely.map(x => ({ ...x, source: verifiedPointer(x.source, ctx.sourceText) })),
   };
+}
+
+/** A quote or offset that is not in the student material is not a source. Label alone may stay
+ * only when no material was supplied to check against (sample, imported deck, topic only). */
+/** A topic request is one short line that starts with "Topic:". Notes that merely begin with that word are material. */
+export const isTopicRequest = (t: string) => /^topic:[ \t]*[^\n]{2,200}$/i.test(t.trim());
+
+export function verifiedPointer(p: SourcePointer | undefined, sourceText?: string): SourcePointer | undefined {
+  if (!p || sourceText == null) return p;
+  const norm = (x: string) => x.toLowerCase().replace(/\s+/g, " ").trim();
+  if (p.quote && norm(sourceText).includes(norm(p.quote))) return p;
+  // An offset with no quote is not something a student can check, so it is not kept as a source.
+  return undefined;
 }
 
 /** Splits the markdown summary into its `## ` sections so any one can be restated simpler. */

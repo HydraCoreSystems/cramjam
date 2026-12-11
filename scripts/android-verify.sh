@@ -21,18 +21,34 @@ if [ "$DEBUGGABLE" = "true" ]; then echo "FAIL: bundle is debuggable"; FAIL=1; e
 
 echo "== permissions"
 MANIFEST="$(bt dump manifest --bundle "$AAB")"
-printf '%s\n' "$MANIFEST" | grep -o 'android\.permission\.[A-Za-z_.]*' | sort -u
-# The microphone is now part of the app (lecture recording), so RECORD_AUDIO must be present. Nothing else may be added
-# beyond the set every earlier build carried.
-ALLOWED="ACCESS_NETWORK_STATE BIND_JOB_SERVICE CAMERA DUMP INTERNET POST_NOTIFICATIONS READ_APP_BADGE READ_EXTERNAL_STORAGE RECEIVE_BOOT_COMPLETED RECORD_AUDIO USE_BIOMETRIC USE_FINGERPRINT VIBRATE WAKE_LOCK WRITE_EXTERNAL_STORAGE"
-if grep -q "android.permission.RECORD_AUDIO" <<< "$MANIFEST"; then echo "microphone:  RECORD_AUDIO present"; else echo "FAIL: RECORD_AUDIO is missing (lecture recording needs it)"; FAIL=1; fi
-for BAD in SYSTEM_ALERT_WINDOW MODIFY_AUDIO_SETTINGS FOREGROUND_SERVICE; do
-  if grep -q "android.permission.$BAD" <<< "$MANIFEST"; then echo "FAIL: $BAD is present"; FAIL=1; fi
-done
-PERMS="$(printf '%s\n' "$MANIFEST" | grep -o 'android\.permission\.[A-Za-z_]*' | sed 's/android\.permission\.//' | sort -u)"
-for P in $PERMS; do
-  case " $ALLOWED " in *" $P "*) ;; *) echo "FAIL: permission $P is beyond the existing set plus microphone"; FAIL=1 ;; esac
-done
+# Only permissions the app REQUESTS (uses-permission entries) count. A component guarded by a permission, such as the
+# profile installer receiver guarded by DUMP, is not a request, so it must not trip the gate.
+REQUESTED="$(printf '%s\n' "$MANIFEST" | python3 "$(dirname "$0")/permission_extract.py")"
+echo "requested permissions:"; printf '%s\n' "$REQUESTED"
+echo "manifest lines that mention DUMP (shown once so the form is on record):"
+printf '%s\n' "$MANIFEST" | grep -n "DUMP" || echo "  (none)"
+# EVERY requested permission, in any namespace, must be on this list. Nothing else passes. Why each one stays, with the
+# live code path that uses it:
+#   INTERNET, ACCESS_NETWORK_STATE   server calls (src/services/apiFactory.ts) and the connection check before a build
+#   CAMERA                           photo of notes and syllabus (src/services/intake.ts fromPhoto("camera"))
+#   RECORD_AUDIO                     lecture recording (src/components/LectureRecorder.tsx)
+#   POST_NOTIFICATIONS               study and exam reminders (src/services/notifications.ts)
+#   RECEIVE_BOOT_COMPLETED           study reminders are scheduled with the system alarm service, which forgets them at a
+#                                    restart; expo-notifications reschedules them from this receiver, and the app also
+#                                    resyncs them at every launch (AppStore.init calls syncNotifications)
+#   VIBRATE                          the vibration on a reminder notification (expo-notifications channel setup)
+#   (WAKE_LOCK is NOT allowed and is blocked in app.json. The only source in the merged manifest was
+#    firebase-messaging, which is used for push only. Finale sends and receives no push and requests no push token.
+#    Its reminders use AlarmManager, which wakes the device without this permission, and the focus timer uses the
+#    keep screen on window flag, which needs none. The gate below fails the build if it comes back.)
+#   com.android.vending.BILLING      Google Play Billing for the plans and Boost packs (src/services/iap.ts)
+#   <package>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION   androidx's own signature permission, not a request to the user
+# Removed and now failing the check if they come back: wake lock, legacy storage read and write (the photo library uses the system
+# picker), cloud messaging (Finale sends no push), install referrer, every launcher badge permission, biometric,
+# fingerprint, DUMP, overlay and audio settings.
+GATE_OUT="$(printf '%s\n' "$MANIFEST" | python3 "$(dirname "$0")/permission_extract.py" --gate "$WANT_PKG" || true)"
+if [ -n "$GATE_OUT" ]; then printf '%s\n' "$GATE_OUT"; FAIL=1; else echo "permissions: every requested permission is on the allowed list"; fi
+if grep -qx "android.permission.RECORD_AUDIO" <<< "$REQUESTED"; then echo "microphone:  RECORD_AUDIO present"; else echo "FAIL: RECORD_AUDIO is missing (lecture recording needs it)"; FAIL=1; fi
 
 echo "== production JS"
 JS="$(unzip -Z1 "$AAB" | grep -E '^base/assets/(index\.android\.bundle|.*\.hbc)$' | head -n 1 || true)"
@@ -57,8 +73,22 @@ if [ -z "$JS" ]; then echo "FAIL: no JS bundle in base/assets"; FAIL=1; else
   BW="$(word "$(num FREE_BUILDS_PER_MONTH)")"; MW="$(word "$(num FREE_MOCKS_PER_MONTH)")"; CW="$(word "$(num FREE_COURSES)")"
   PHRASE="You get $BW free Study Builds, $CW free courses and $MW free mock exams every month"
   if grep -aqF "$PHRASE" "$TMP/js.bin"; then echo "allowance copy: matches constants (builds $BW, mocks $MW, courses $CW)"; else echo "FAIL: allowance copy in the bundle does not match counter.ts ($PHRASE)"; FAIL=1; fi
+  # The store products the paywall sells must be in the shipped bundle, and Play Billing must be allowed.
+  for SKU in com.gatheringmoss.cramjam.monthly com.gatheringmoss.cramjam.annual com.gatheringmoss.cramjam.boost10; do
+    if grep -aqF "$SKU" "$TMP/js.bin"; then echo "product id:  $SKU present"; else echo "FAIL: product id $SKU is not in the bundle"; FAIL=1; fi
+  done
+  # Prices come from the store only. No price may be typed into the app: no currency amount, no amount per period, and
+  # none of the three plan amounts in any common form.
+  PRICE_FAIL=0
+  for PAT in '[$€£][ ]?[0-9]+[.,][0-9]{2}' '[0-9]+[.,][0-9]{2}[ ]?(/|per )[ ]?(mo|month|yr|year)' '(^|[^0-9.])(4[.,]99|29[.,]99|1[.,]99)([^0-9]|$)'; do
+    if grep -aqE "$PAT" "$TMP/js.bin"; then echo "FAIL: a hard coded price matching $PAT is in the bundle"; FAIL=1; PRICE_FAIL=1; fi
+  done
+  if [ "$PRICE_FAIL" = 0 ]; then echo "prices:      no hard coded price strings found"; else echo "prices:      FAILED, see above"; fi
+  if grep -aqF "/v1/entitlement" "$TMP/js.bin"; then echo "receipt check: /v1/entitlement call is in the bundle"; else echo "FAIL: receipt check call is not in the bundle"; FAIL=1; fi
   rm -rf "$TMP"
 fi
+BILLING_MANIFEST="$(bt dump manifest --bundle "$AAB" 2>/dev/null || true)"
+if grep -qx "com.android.vending.BILLING" <<< "$(printf '%s\n' "$BILLING_MANIFEST" | python3 "$(dirname "$0")/permission_extract.py")"; then echo "billing:     com.android.vending.BILLING present"; else echo "FAIL: com.android.vending.BILLING is missing"; FAIL=1; fi
 
 echo "== signing"
 VOUT="$(jarsigner -verify "$AAB" 2>&1 || true)"

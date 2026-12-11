@@ -1,5 +1,6 @@
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
+import { Platform } from "react-native";
 import { File } from "expo-file-system";
 import { extractDocxText } from "../core/docx";
 import { extractTextFromImage, isSupported as ocrSupported } from "expo-text-extractor";
@@ -38,7 +39,9 @@ async function ocr(uris: string[]): Promise<IntakeResult> {
 
 /** Photos of notes, a whiteboard, or a printed syllabus. Text is read on the device; only text leaves it. */
 export async function fromPhoto(source: "camera" | "library"): Promise<IntakeResult> {
-  const perm = source === "camera" ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
+  // On Android the library opens the system photo picker, which needs no storage permission, so none is asked for.
+  const needsLibraryPermission = source === "library" && Platform.OS !== "android";
+  const perm = source === "camera" ? await ImagePicker.requestCameraPermissionsAsync() : needsLibraryPermission ? await ImagePicker.requestMediaLibraryPermissionsAsync() : { granted: true };
   if (!perm.granted) return { ok: false, message: source === "camera" ? "Camera access is off. You can turn it on in Settings, or choose a photo from your library." : "Photo access is off. You can turn it on in Settings." };
   const res = source === "camera"
     ? await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 1 })
@@ -58,8 +61,12 @@ export const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordproc
 export const PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 export const FILE_PICKER_TYPES = ["text/*", "application/pdf", "image/*", DOC_MIME, DOCX_MIME, PPTX_MIME, "application/*"];
 
-export async function fromFile(): Promise<IntakeResult> {
-  const res = await DocumentPicker.getDocumentAsync({ type: FILE_PICKER_TYPES, copyToCacheDirectory: true, multiple: false });
+/** PDFs and slide decks are read on the server, so they need the account. Everything else is read on the phone. */
+export const REMOTE_PICKER_TYPES = ["application/pdf", PPTX_MIME];
+export const LOCAL_PICKER_TYPES = ["text/*", "image/*", DOC_MIME, DOCX_MIME];
+
+export async function fromFile(kind: "any" | "remote" | "local" = "any"): Promise<IntakeResult> {
+  const res = await DocumentPicker.getDocumentAsync({ type: kind === "remote" ? REMOTE_PICKER_TYPES : kind === "local" ? LOCAL_PICKER_TYPES : FILE_PICKER_TYPES, copyToCacheDirectory: true, multiple: false });
   if (res.canceled || !res.assets?.[0]) return { ok: false, message: "", cancelled: true };
   const a = res.assets[0];
   const name = a.name ?? "file";

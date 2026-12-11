@@ -7,7 +7,7 @@ import { DraftEditor } from "../../components/DraftEditor";
 import { Badge, Body, Btn, Empty, H1, Kicker, Label, Note, Ring, Row, Screen } from "../../components/ui";
 import { countdownLabel, formatDay, parseItemDate, topicDate } from "../../core/dates";
 import { gradeMath, upcomingItems } from "../../core/plan";
-import { buildsOf, courseReadiness, dueInfo } from "../../core/selectors";
+import { buildsOf, courseReadiness, coverageText, dueInfo, readinessCoverage } from "../../core/selectors";
 import { SkeletonItem, isTestKind } from "../../core/syllabus";
 import { useApp } from "../../state/AppProvider";
 import { C } from "../../theme";
@@ -34,7 +34,7 @@ export default function CoursePage() {
     store.updateCourseItems(course.id, items.filter(i => i.label.trim()));
     setEditing(false);
   };
-  const del = () => Alert.alert(`Remove ${course.name}?`, "Its study sets stay on your device as standalone decks. Removing it does not give the free course back this month. The free courses refill when a new month starts.", [
+  const del = () => Alert.alert(`Remove ${course.name}?`, course.sample ? "This removes the sample class, its study set and everything you did in it. Your own classes, results and allowances are not touched. The sample never used any allowance." : "Its study sets stay on your device as standalone decks. Removing it does not give the free course back this month. The free courses refill when a new month starts.", [
     { text: "Cancel", style: "cancel" },
     { text: "Remove", style: "destructive", onPress: () => { store.deleteCourse(course.id); router.replace("/"); } },
   ]);
@@ -58,7 +58,7 @@ export default function CoursePage() {
       <Row gap={16}>
         <Ring value={ready} />
         <View style={{ flex: 1 }}>
-          <Body color={C.white}>{ready == null ? "Readiness starts after your first practice answer." : `Readiness ${ready}, from the answers you've given.`}</Body>
+          <Body color={C.white}>{ready == null ? "Readiness starts after your first practice answer." : `Readiness ${ready}, ${coverageText(readinessCoverage(state, course.id))}.`}</Body>
           <Body>{info.dueCards + info.newCards} cards · {info.openMistakes} missed questions</Body>
         </View>
       </Row>

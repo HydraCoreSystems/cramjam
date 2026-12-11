@@ -8,8 +8,8 @@ import { ResultCard, ViewHandle } from "../components/ResultCard";
 import { SourceBox } from "../components/SourceBox";
 import { Bar, Body, Btn, Chip, Empty, H1, Kicker, Label, Note, Ring, Row, Screen } from "../components/ui";
 import { FREE_MOCKS_PER_MONTH, counterNow } from "../core/counter";
-import { bankOf } from "../core/selectors";
-import { MISTAKE_REASONS, MOCK_LENGTHS, MockDifficulty, MockReport, Question, SECONDS_PER_QUESTION, checkAnswer } from "../core/study";
+import { bankOf, realReports } from "../core/selectors";
+import { MISTAKE_REASONS, MOCK_LENGTHS, MockDifficulty, MockReport, Question, SECONDS_PER_QUESTION, checkAnswer, pageHistory } from "../core/study";
 import { shareView } from "../services/share";
 import { useApp } from "../state/AppProvider";
 import { C } from "../theme";
@@ -27,6 +27,7 @@ export default function Mock() {
   const [difficulty, setDifficulty] = useState<MockDifficulty>("mixed");
   const [idx, setIdx] = useState(0);
   const [drafts, setDrafts] = useState<Record<string, { resp: Response | null; conf: "sure" | "guessing" | null }>>({});
+  const [reportPage, setReportPage] = useState(0);
   const [phase, setPhase] = useState<"sit" | "grade">("sit");
   const [marks, setMarks] = useState<Record<string, boolean>>({});
   const [report, setReport] = useState<MockReport | null>(() => state.mock.reports.find(r => r.id === params.report) ?? null);
@@ -229,7 +230,8 @@ export default function Mock() {
       ) : (
         <>
           <Label>LENGTH</Label>
-          <Row wrap>{MOCK_LENGTHS.map(n => <Chip key={n} label={`${n} QUESTIONS`} selected={Math.min(length, bank.length) === Math.min(n, bank.length)} onPress={() => setLength(n)} />)}</Row>
+          <Body>{`Your question bank for this scope holds ${bank.length} question${bank.length === 1 ? "" : "s"}. A mock cannot be longer than the bank, and questions from recent mocks are used last.`}</Body>
+          <Row wrap>{MOCK_LENGTHS.map(n => <Chip key={n} label={`${Math.min(n, bank.length)} QUESTIONS`}  selected={Math.min(length, bank.length) === Math.min(n, bank.length)} onPress={() => setLength(n)} />)}</Row>
           <Label>DIFFICULTY</Label>
           <Row wrap>{(["easy", "mixed", "hard"] as MockDifficulty[]).map(d => <Chip key={d} label={d.toUpperCase()} selected={difficulty === d} onPress={() => setDifficulty(d)} />)}</Row>
           <Body>{`${Math.min(length, bank.length)} questions, ${mmss(Math.min(length, bank.length) * SECONDS_PER_QUESTION[difficulty])} on the clock.`}</Body>
@@ -237,12 +239,13 @@ export default function Mock() {
           <Btn label="START THE CLOCK" onPress={start} />
         </>
       )}
-      {state.mock.reports.length ? (
+      {realReports(state).length ? (
         <>
           <Label>PAST REPORTS</Label>
-          {[...state.mock.reports].reverse().slice(0, 5).map(r => (
+          {pageHistory(realReports(state), reportPage, 5).items.map(r => (
             <Btn key={r.id} kind="ghost" label={`${new Date(r.at).toLocaleDateString()} · ${r.pct}% · ${r.correct}/${r.total}`} onPress={() => setReport(r)} />
           ))}
+          {pageHistory(realReports(state), reportPage, 5).pages > 1 ? <Row><Btn small kind="ghost" label="NEWER" disabled={reportPage === 0} onPress={() => setReportPage(reportPage - 1)} /><Btn small kind="ghost" label="OLDER" disabled={reportPage + 1 >= pageHistory(realReports(state), reportPage, 5).pages} onPress={() => setReportPage(reportPage + 1)} /></Row> : null}
         </>
       ) : null}
     </Screen>
