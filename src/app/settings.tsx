@@ -6,6 +6,7 @@ import { accountProvider } from "../services/account";
 import { Body, Btn, Chip, H1, Kicker, Label, Note, Row, Screen } from "../components/ui";
 import { PRIVACY_URL, SUPPORT_URL, TERMS_URL } from "../core/links";
 import { allowanceView } from "../core/selectors";
+import { restoreEverything } from "../core/restore";
 import { iapAvailable, restore, storeName } from "../services/iap";
 import { pickDeckText } from "../services/intake";
 import { shareBackupFile } from "../services/share";
@@ -30,14 +31,8 @@ export default function Settings() {
       } },
     ]);
   const doRestore = async () => {
-    try {
-      const subs = await restore(); await store.recordActiveSubscriptions(subs);
-      const r = await store.verifyActiveSubscriptions(subs, Platform.OS);
-      Alert.alert("Restore finished", r === "checked" ? "Your purchases were checked with " + storeName() + " and Finale's server."
-        : r === "signed-out" ? "Your subscription was restored from " + storeName() + ". Sign in to bring back Boost packs you bought, because Finale keeps those with your account."
-        : "Your subscription was restored from " + storeName() + ", but Finale's server could not be reached to check Boost packs. Try again when you are online.");
-    }
-    catch { Alert.alert("Could not restore", "Can't reach " + storeName() + " right now. Try again in a moment."); }
+    const r = await restoreEverything(store, restore, Platform.OS, storeName());
+    Alert.alert("Restore finished", r.message);
   };
   return (
     <Screen>

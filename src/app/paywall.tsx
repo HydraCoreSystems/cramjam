@@ -6,6 +6,7 @@ import { Body, Btn, H1, Kicker, Label, Note, Screen, Spinner } from "../componen
 import { BOOST_BUILDS, BOOST_TEN, PLAN_ANNUAL, PLAN_MONTHLY, PRO_MONTHLY_BUILDS, isPro } from "../core/entitlement";
 import { PRIVACY_URL, TERMS_URL } from "../core/links";
 import { PaywallReason } from "../core/store";
+import { restoreEverything } from "../core/restore";
 import { StoreProduct, accountName, buy, iapAvailable, loadCatalog, restore, storeName } from "../services/iap";
 import { useApp } from "../state/AppProvider";
 import { C } from "../theme";
@@ -62,12 +63,8 @@ export default function Paywall() {
 
   const doRestore = async () => {
     setPending("restore"); setMsg(null);
-    try {
-      const subs = await restore();
-      await store.recordActiveSubscriptions(subs);
-      await store.verifyActiveSubscriptions(subs, Platform.OS);
-      setMsg(subs.some(s => s.isActive !== false) ? "Restored." : "No active subscription was found for this " + accountName() + ".");
-    } catch { setMsg("Can't reach " + storeName() + ", so nothing could be restored. Try again in a moment."); }
+    const r = await restoreEverything(store, restore, Platform.OS, storeName());
+    setMsg(r.storeAnswered && r.server === "checked" && !store.isPro() && store.getState().entitlement.boosts === 0 ? "No active subscription or Boost pack was found for this " + accountName() + "." : r.message);
     setPending(null);
   };
 

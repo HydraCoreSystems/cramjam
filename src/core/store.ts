@@ -829,14 +829,20 @@ export class AppStore {
     }
     // Signed in, with or without an active subscription: ask what the server holds. A reinstall with only a Boost
     // pack, or a lapsed Pro with Boost left, has no subscription to send but still has an account record.
-    if (!view && !unverifiable && await this.signedIn()) { try { view = await this.d.api.getEntitlement(); } catch { unverifiable = true; } }
-    if (view && !unverifiable) { this.reconcile(view); await this.flush(); return "checked"; }
+    // A claim the server could not check does not stop the account record from being read: Boost packs and limits
+    // are taken from it, while Pro access stays as the store last said until a claim can be checked.
+    let fromRecord = false;
+    if (!view && await this.signedIn()) {
+      try { view = await this.d.api.getEntitlement(); fromRecord = unverifiable; }
+      catch (e) { if (e instanceof ApiError && e.kind === "unauthorized") return "signed-out"; unverifiable = true; }
+    }
+    if (view) { this.reconcile(view, fromRecord); await this.flush(); return fromRecord ? "offline" : "checked"; }
     return unverifiable ? "offline" : (await this.signedIn()) ? "checked" : "signed-out";
   }
 
   /** The server's record replaces the local Pro date and Boost count. */
-  private reconcile(v: ServerEntitlement) {
-    const next: Entitlement = { ...this.s.entitlement, until: v.tier === "pro" ? v.until : null, boosts: v.boostLeft };
+  private reconcile(v: ServerEntitlement, keepPro = false) {
+    const next: Entitlement = { ...this.s.entitlement, until: keepPro ? this.s.entitlement.until : v.tier === "pro" ? v.until : null, boosts: v.boostLeft };
     const patch: Partial<AppState> = {};
     if (next.until !== this.s.entitlement.until || next.boosts !== this.s.entitlement.boosts) patch.entitlement = next;
     // A reinstall forgets this month's Pro count; the server kept it. Take the larger of the two, never less.

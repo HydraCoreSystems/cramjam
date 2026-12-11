@@ -634,3 +634,37 @@ describe("a sample class from an older version", () => {
     expect(h.askCalls).toHaveLength(0);
   });
 });
+
+import { restoreEverything } from "./restore";
+describe("restore asks the store and the server independently", () => {
+  it("a store that throws does not stop the server record (Boost packs) from being read", async () => {
+    const h = harness({ api: { getEntitlement: async () => ({ tier: "free" as const, until: null, boostLeft: 7 }) } });
+    await h.store.init();
+    const r = await restoreEverything(h.store, async () => { throw new Error("store down"); }, "android", "Google Play");
+    expect(r.storeAnswered).toBe(false);
+    expect(r.server).toBe("checked");
+    expect(h.store.getState().entitlement.boosts).toBe(7);
+    expect(r.message).toMatch(/did not answer/);
+  });
+  it("a claim the server cannot check still lets the account record's Boost count in, and keeps Pro as the store said", async () => {
+    const h = harness({ api: { verifyPurchase: async () => { throw new ApiError("server", "x", 500); }, getEntitlement: async () => ({ tier: "free" as const, until: null, boostLeft: 4 }) } });
+    await h.store.init();
+    const until = h.clock.now + 5 * 86400000;
+    const r = await restoreEverything(h.store, async () => [{ productId: PLAN_MONTHLY, purchaseToken: T, expirationDateIOS: until, isActive: true }], "ios", "the App Store");
+    expect(r.server).toBe("offline");
+    expect(h.store.getState().entitlement.boosts).toBe(4);
+    expect(h.store.isPro()).toBe(true);
+  });
+  it("an expired sign in on the entitlement read is reported as signed out, not as offline", async () => {
+    const h = harness({ api: { getEntitlement: async () => { throw new ApiError("unauthorized", "x", 401); } } });
+    await h.store.init();
+    const r = await restoreEverything(h.store, async () => [], "android", "Google Play");
+    expect(r.server).toBe("signed-out");
+  });
+  it("neither side reachable changes nothing and says so", async () => {
+    const h = harness({ api: { getEntitlement: async () => { throw new ApiError("unreachable", "x"); } } });
+    await h.store.init();
+    const r = await restoreEverything(h.store, async () => { throw new Error("no"); }, "android", "Google Play");
+    expect(r.message).toMatch(/Nothing changed/);
+  });
+});
