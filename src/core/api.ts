@@ -11,7 +11,7 @@ export class ApiError extends Error {
 }
 
 /** `source` is where the app drew the build from: the monthly free allowance, a Pro plan, or a Finals Boost. */
-export interface BuildRequest { fingerprint: string; text: string; courseName: string; examDate: string | null; source?: "free" | "pro" | "boost" }
+export interface BuildRequest { fingerprint: string; text: string; courseName: string; /** The class's own id, so two classes with the same name never share a set. */ courseId?: string | null; examDate: string | null; source?: "free" | "pro" | "boost" }
 export type AskMode = "teachback" | "tutor" | "simpler";
 export interface AskRequest { mode: AskMode; question: string; chunks: string[] }
 export interface AskResponse { answer: string; sourcePointers: SourcePointer[] }
@@ -26,6 +26,8 @@ export interface ServerEntitlement {
   tier: "free" | "pro"; until: number | null; boostLeft: number;
   /** Study Builds this account paid from Pro this month on the server. Null from an older server. */
   proBuildsThisMonth?: number | null;
+  /** The month the server counted in, as YYYY-MM in UTC. Null from an older server. */
+  month?: string | null;
   /** Whether free accounts can read recordings. Null from an older server (treated as not known). */
   freeAudio?: boolean | null;
   limits?: { monthlyBuilds: number; monthlySyllabuses: number; monthlyAsks: number; monthlyTranscribeCeiling: number } | null;
@@ -103,10 +105,11 @@ export function createApi(opts: ApiOptions): Api {
   }
 
   const entitlementOf = (raw: unknown): ServerEntitlement => {
-    const r = raw as { tier?: unknown; until?: unknown; boostLeft?: unknown; proBuildsThisMonth?: unknown; freeAudio?: unknown; limits?: unknown } | null;
+    const r = raw as { tier?: unknown; until?: unknown; boostLeft?: unknown; proBuildsThisMonth?: unknown; month?: unknown; freeAudio?: unknown; limits?: unknown } | null;
     if ((r?.tier !== "free" && r?.tier !== "pro") || typeof r.boostLeft !== "number") throw new ApiError("bad-response", "The server sent back something Finale could not read.");
     return { tier: r.tier, until: typeof r.until === "number" ? r.until : null, boostLeft: Math.max(0, Math.floor(r.boostLeft)),
       proBuildsThisMonth: typeof r.proBuildsThisMonth === "number" && r.proBuildsThisMonth >= 0 ? Math.floor(r.proBuildsThisMonth) : null,
+      month: typeof r.month === "string" && /^\d{4}-\d{2}$/.test(r.month) ? r.month : null,
       freeAudio: typeof r.freeAudio === "boolean" ? r.freeAudio : null,
       limits: (() => { const l = r.limits as Record<string, unknown> | null; const ks = ["monthlyBuilds","monthlySyllabuses","monthlyAsks","monthlyTranscribeCeiling"] as const;
         return l && ks.every(k => typeof l[k] === "number" && (l[k] as number) > 0) ? Object.fromEntries(ks.map(k => [k, l[k]])) as ServerEntitlement["limits"] : null; })() };

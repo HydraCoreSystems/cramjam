@@ -257,13 +257,20 @@ describe("Pro usage follows the calendar month", () => {
     await h.store.verifyActiveSubscriptions([{ productId: PLAN_MONTHLY, isActive: true, purchaseToken: T } as never], "ios");
     expect(h.store.proUsed()).toBe(37);
   });
-  it("a local count is never lowered by a lower server count", async () => {
+  it("the server's count for the same month replaces the phone's, up or down, so a phantom local count cannot linger", async () => {
     const h = harness({ api: { verifyPurchase: async () => ({ ...proFor(90 * 86_400_000, new Date(2026, 10, 8, 10).getTime()), proBuildsThisMonth: 1 }) } });
     await h.store.init(); await ent(h);
     await h.store.runBuild({ text: material("a"), courseId: null });
     await h.store.runBuild({ text: material("b"), courseId: null });
     await h.store.verifyActiveSubscriptions([{ productId: PLAN_MONTHLY, isActive: true, purchaseToken: T } as never], "ios");
-    expect(h.store.proUsed()).toBe(3); // the server's 1 at purchase, plus the two builds made here; a lower report never subtracts
+    expect(h.store.proUsed()).toBe(1);
+    const month = `${new Date(h.clock.now).getFullYear()}-${String(new Date(h.clock.now).getMonth() + 1).padStart(2, "0")}`;
+    // a count the server made in another month (the hours around midnight at a month end) is left alone
+    const h2 = harness({ api: { verifyPurchase: async () => ({ ...proFor(90 * 86_400_000, new Date(2026, 10, 8, 10).getTime()), proBuildsThisMonth: 9, month: "2026-09" }) } });
+    await h2.store.init(); await ent(h2);
+    await h2.store.verifyActiveSubscriptions([{ productId: PLAN_MONTHLY, isActive: true, purchaseToken: T } as never], "ios");
+    expect(h2.store.proUsed()).toBe(0);
+    expect(month).toMatch(/^2026-/);
   });
 });
 

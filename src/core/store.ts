@@ -450,7 +450,7 @@ export class AppStore {
     // are still found for the class they were made for, so nobody pays twice for a set they already have.
     const klass = this.s.courses.find(c => c.id === input.courseId) ?? null;
     const examDate = this.nextExamDate(klass?.id ?? null);
-    const id = (await this.d.sha256(`${fingerprint(capped.text)}\n${klass?.name ?? ""}\n${examDate ?? ""}`)).slice(0, 12);
+    const id = (await this.d.sha256(`${fingerprint(capped.text)}\n${klass?.id ?? ""}\n${examDate ?? ""}`)).slice(0, 12);
     // 1. Identical material is free and instant, on any tier, signed in or not.
     const legacy = this.s.builds[hash.slice(0, 12)];
     const hit = this.s.builds[id] ?? (legacy && legacy.courseId === (klass?.id ?? null) ? legacy : undefined);
@@ -467,7 +467,7 @@ export class AppStore {
       const course = klass;
       let raw: unknown;
       try {
-        raw = await this.d.api.build({ fingerprint: hash, text: capped.text, courseName: course?.name ?? "", examDate, source: g.source });
+        raw = await this.d.api.build({ fingerprint: hash, text: capped.text, courseName: course?.name ?? "", courseId: course?.id ?? null, examDate, source: g.source });
       } catch (e) {
         if (e instanceof ApiError && e.kind === "limit") { this.d.track?.("paywall_shown", "server-limit"); return { status: "paywall", reason: "server-limit" }; }
         if (e instanceof ApiError && e.kind === "unauthorized") { this.d.track?.("needs_signin", "expired"); return { status: "needs-signin" }; }
@@ -845,8 +845,14 @@ export class AppStore {
     const next: Entitlement = { ...this.s.entitlement, until: keepPro ? this.s.entitlement.until : v.tier === "pro" ? v.until : null, boosts: v.boostLeft };
     const patch: Partial<AppState> = {};
     if (next.until !== this.s.entitlement.until || next.boosts !== this.s.entitlement.boosts) patch.entitlement = next;
-    // A reinstall forgets this month's Pro count; the server kept it. Take the larger of the two, never less.
-    if (v.tier === "pro" && v.proBuildsThisMonth != null && v.proBuildsThisMonth > this.proUsed()) patch.proUsage = { month: monthKey(this.d.now()), used: v.proBuildsThisMonth };
+    // The server's Pro count is the authority for the month it counted in. It is taken, up or down, only when that is
+    // the same month this phone is in. Around midnight at the end of a month the phone's month and the server's (UTC)
+    // can differ for a few hours; then the count belongs to another month for this phone and is left alone, and the
+    // server's own ceiling still holds the line.
+    const phoneMonth = monthKey(this.d.now());
+    if (v.tier === "pro" && v.proBuildsThisMonth != null && (v.month == null || v.month === phoneMonth) && v.proBuildsThisMonth !== this.proUsed()) {
+      patch.proUsage = { month: phoneMonth, used: v.proBuildsThisMonth };
+    }
     if (v.freeAudio != null && v.freeAudio !== this.s.freeAudio) patch.freeAudio = v.freeAudio;
     if (v.limits) patch.serverLimits = v.limits;
     if (Object.keys(patch).length) this.commit(patch, ["meta"]);

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({ api: {} as any, opts: undefined as any, asset: { uri: "file:///x", name: "", mimeType: "" }, bytes: new Uint8Array() as Uint8Array }));
 vi.mock("expo-document-picker", () => ({ getDocumentAsync: async (o: any) => { state.opts = o; return ({ canceled: false, assets: [state.asset] }); } }));
 vi.mock("expo-image-picker", () => ({}));
+vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
 vi.mock("expo-audio", () => ({ createAudioPlayer: () => ({ duration: 90, remove() {} }) }));
 vi.mock("./apiFactory", () => ({ makeApi: () => state.api }));
 vi.mock("expo-text-extractor", () => ({ extractTextFromImage: async () => [], isSupported: false }));

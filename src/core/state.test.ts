@@ -157,13 +157,13 @@ describe("sign in, honest failures, and spending only on success", () => {
     expect(h.store.getState().counter.builds).toBe(0);
   });
 
-  it("sends the contract body: fingerprint, text, courseName, examDate", async () => {
+  it("sends the contract body: fingerprint, text, courseName, courseId, examDate", async () => {
     const h = harness();
     await h.store.init();
     const c = await h.store.confirmCourse(draftOf("BIO 201"));
     if (!c.ok) throw new Error("course");
     await h.store.runBuild({ text: material("body"), courseId: c.course.id });
-    expect(Object.keys(h.buildCalls[0]).sort()).toEqual(["courseName", "examDate", "fingerprint", "source", "text"]);
+    expect(Object.keys(h.buildCalls[0]).sort()).toEqual(["courseId", "courseName", "examDate", "fingerprint", "source", "text"]);
     expect(h.buildCalls[0].courseName).toBe("BIO 201");
     expect(h.buildCalls[0].examDate).toBe("2026-12-10");
     expect(h.buildCalls[0].fingerprint).toMatch(/^[0-9a-f]{64}$/);
