@@ -99,7 +99,7 @@ describe("audio transcription intake", () => {
   it("the free minute cap (402) and a provider failure (502) each say nothing was spent", async () => {
     const cap = stubApi({ transcribe: async () => { throw new ApiError("limit", "x", 402); } });
     const r1 = await transcribeRemote(cap.api, file("a.mp3"), 60, "free");
-    expect(r1.ok === false && r1.message).toContain("free transcription minutes");
+    expect(r1.ok === false && r1.message).toContain("transcription allowance");
     expect(r1.ok === false && r1.message).toContain("Nothing was spent");
     const down = stubApi({ transcribe: async () => { throw new ApiError("server", "x", 502); } });
     const r2 = await transcribeRemote(down.api, file("a.mp3"), 60, "pro");
@@ -121,7 +121,7 @@ describe("real client wiring (stubbed fetch)", () => {
     await expect(mk(413, { error: "That file is over the 20 MB limit." }).extract({ pathname: "p", filename: "a.pdf" })).rejects.toMatchObject({ kind: "rejected", message: "That file is over the 20 MB limit." });
     await expect(mk(400, { error: "bad" }).requestUpload({ kind: "document", filename: "a.pdf", size: 1 })).rejects.toMatchObject({ kind: "rejected" });
     await expect(mk(402, {}).transcribe({ pathname: "p", filename: "a.m4a", durationSeconds: 60, tier: "free" })).rejects.toMatchObject({ kind: "limit" });
-    expect(describeApiError(new ApiError("limit", "x", 402), "transcribe")).toContain("free transcription minutes");
+    expect(describeApiError(new ApiError("limit", "x", 402), "transcribe")).toContain("transcription allowance");
   });
   it("PUTs the bytes to the signed address with the given content type", async () => {
     let seen: any = null;

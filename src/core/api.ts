@@ -165,7 +165,7 @@ export function createApi(opts: ApiOptions): Api {
 export function describeApiError(e: unknown, what: "build" | "syllabus" | "ask" | "account" | "extract" | "transcribe"): string {
   if (e instanceof ApiError && e.kind === "rejected" && what !== "account") return /nothing was (uploaded or )?spent/i.test(e.message) ? e.message : `${e.message} Nothing was spent.`;
   if (what === "extract" || what === "transcribe") return describeFileError(e, what);
-  if (!(e instanceof ApiError)) return what === "account" ? "Something went wrong. Nothing was deleted. Try again." : what === "build" ? "Something went wrong. Nothing was taken from this phone. Trying again counts once at most." : "Something went wrong. Nothing was spent. Try again.";
+  if (!(e instanceof ApiError)) return what === "account" ? "Something went wrong. Nothing was deleted. Try again." : what === "build" ? "Something went wrong. Nothing was taken from this phone. Trying again within 30 minutes does not use a second Study Build." : "Something went wrong. Nothing was spent. Try again.";
   if (what === "account") {
     return e.kind === "unauthorized" ? "Your sign in has expired. Sign in again, then delete your account. Nothing was deleted."
       : e.kind === "unreachable" ? "Finale can't reach its server right now, so your account can't be deleted yet. Nothing was deleted. Try again when you're online."
@@ -174,7 +174,7 @@ export function describeApiError(e: unknown, what: "build" | "syllabus" | "ask" 
   switch (e.kind) {
     case "unreachable":
       return what === "build"
-        ? "Finale lost the connection before the study set came back. Nothing was taken from this phone. If the server finished it, trying again gets the same set and it counts once. Everything you've already built still works."
+        ? "Finale lost the connection before the study set came back. Nothing was taken from this phone. If the server finished it, trying again within 30 minutes brings back the same set without using another Study Build. After that, a new try is a new build. Everything you've already built still works."
         : what === "syllabus"
           ? "Finale can't reach its server right now, so the syllabus can't be read. You can add the dates by hand instead. No Study Build is used."
           : "Finale can't reach its server right now, so this can't be answered. Your saved material still works.";
@@ -183,9 +183,9 @@ export function describeApiError(e: unknown, what: "build" | "syllabus" | "ask" 
     case "limit":
       return "You've reached an allowance for now. Nothing was spent.";
     case "bad-response":
-      return what === "build" ? "The study set came back in a form Finale couldn't use. Nothing was taken from this phone. Trying again counts once at most." : "The server sent back something Finale couldn't use. Nothing was spent. Try again in a moment.";
+      return what === "build" ? "The study set came back in a form Finale couldn't use. Nothing was taken from this phone. Trying again within 30 minutes does not use a second Study Build." : "The server sent back something Finale couldn't use. Nothing was spent. Try again in a moment.";
     default:
-      return what === "build" ? "The server had a problem. Nothing was taken from this phone. Trying again counts once at most." : "The server had a problem. Nothing was spent. Try again in a moment.";
+      return what === "build" ? "The server had a problem. Nothing was taken from this phone. Trying again within 30 minutes does not use a second Study Build." : "The server had a problem. Nothing was spent. Try again in a moment.";
   }
 }
 
@@ -202,7 +202,7 @@ function describeFileError(e: unknown, what: "extract" | "transcribe"): string {
     case "unauthorized":
       return "Finale needs you signed in for this, or your sign in has expired. Sign in, then retry. Nothing was spent.";
     case "limit":
-      return what === "transcribe" ? "You've used this month's free transcription minutes. They refill next month, and Finale Pro has a higher monthly limit. Nothing was spent." : "You've reached an allowance for now. Nothing was spent.";
+      return what === "transcribe" ? "This month's transcription allowance is used up, and it starts over next month. Nothing was spent." : "You've reached an allowance for now. Nothing was spent.";
     case "bad-response":
       return `The server sent back something Finale couldn't use. Nothing was spent. Try again in a moment.`;
     default:

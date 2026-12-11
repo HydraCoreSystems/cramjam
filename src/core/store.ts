@@ -442,6 +442,7 @@ export class AppStore {
         raw = await this.d.api.build({ fingerprint: hash, text: capped.text, courseName: course?.name ?? "", examDate, source: g.source });
       } catch (e) {
         if (e instanceof ApiError && e.kind === "limit") { this.d.track?.("paywall_shown", "server-limit"); return { status: "paywall", reason: "server-limit" }; }
+        if (e instanceof ApiError && e.kind === "unauthorized") { this.d.track?.("needs_signin", "expired"); return { status: "needs-signin" }; }
         this.d.track?.("build_failed", e instanceof ApiError ? e.kind : "error");
         return { status: "error", message: describeApiError(e, "build") };
       }
@@ -449,14 +450,14 @@ export class AppStore {
       try {
         build = normalizeBuild(raw, { id, hash, courseId: course?.id ?? null, courseName: course?.name ?? "", now: this.d.now(), origin: "generated", sourceText: /^topic:/i.test(capped.text) ? undefined : capped.text });
       } catch (e) {
-        return { status: "error", message: e instanceof BuildResponseError ? `${e.message} Nothing was taken from this phone. Trying again counts once at most.` : describeApiError(new ApiError("bad-response", ""), "build") };
+        return { status: "error", message: e instanceof BuildResponseError ? `${e.message} Nothing was taken from this phone. Trying again within 30 minutes does not use a second Study Build.` : describeApiError(new ApiError("bad-response", ""), "build") };
       }
       // 4. Keep the set on this phone first, and check it can be read back. Only then spend. If the phone cannot
       // keep it, nothing is spent, and asking again returns the same set from the server at no extra count.
       const kept = await this.persistBuild(id, build, capped.text);
       if (!kept) {
         this.d.track?.("build_failed", "save");
-        return { status: "error", message: "Finale made the study set but this phone could not save it, so nothing was spent. Free up some space on the phone and try again. The same set comes back without a second count." };
+        return { status: "error", message: "Finale made the study set but this phone could not save it, so nothing was taken from this phone's allowance. The server may already have counted it. Free up some space and try again within 30 minutes and the same set comes back without a second count." };
       }
       this.commit({ builds: { ...this.s.builds, [id]: build } }, ["builds"], [id]);
       await this.spend(g.source);

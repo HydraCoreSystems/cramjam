@@ -56,7 +56,7 @@ describe("counter persistence used by the state layer", () => {
     h.app.failWrites = true;
     const out = await h.store.runBuild({ text: material("keychain only"), courseId: null });
     expect(out.status).toBe("error");
-    if (out.status === "error") expect(out.message).toContain("nothing was spent");
+    if (out.status === "error") expect(out.message).toContain("nothing was taken from this phone");
     expect(JSON.parse(h.chain.data.get(COUNTER_KEY)!).builds).toBe(0); // no spend at all
     expect(h.store.getState().counter.builds).toBe(0);
     expect(Object.keys(h.store.getState().builds)).toHaveLength(0);

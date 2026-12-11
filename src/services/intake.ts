@@ -58,8 +58,12 @@ export const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordproc
 export const PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 export const FILE_PICKER_TYPES = ["text/*", "application/pdf", "image/*", DOC_MIME, DOCX_MIME, PPTX_MIME, "application/*"];
 
-export async function fromFile(): Promise<IntakeResult> {
-  const res = await DocumentPicker.getDocumentAsync({ type: FILE_PICKER_TYPES, copyToCacheDirectory: true, multiple: false });
+/** PDFs and slide decks are read on the server, so they need the account. Everything else is read on the phone. */
+export const REMOTE_PICKER_TYPES = ["application/pdf", PPTX_MIME];
+export const LOCAL_PICKER_TYPES = ["text/*", "image/*", DOC_MIME, DOCX_MIME];
+
+export async function fromFile(kind: "any" | "remote" | "local" = "any"): Promise<IntakeResult> {
+  const res = await DocumentPicker.getDocumentAsync({ type: kind === "remote" ? REMOTE_PICKER_TYPES : kind === "local" ? LOCAL_PICKER_TYPES : FILE_PICKER_TYPES, copyToCacheDirectory: true, multiple: false });
   if (res.canceled || !res.assets?.[0]) return { ok: false, message: "", cancelled: true };
   const a = res.assets[0];
   const name = a.name ?? "file";

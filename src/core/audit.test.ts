@@ -36,8 +36,7 @@ describe("cold doors: a 401 on any server job asks for sign in and keeps the job
     const h = harness({ api: { build: async () => { throw new ApiError("unauthorized", "x", 401); } } });
     await h.store.init();
     const out = await h.store.runBuild({ text: material("expired"), courseId: null });
-    expect(out.status).toBe("error");
-    if (out.status === "error") expect(out.message).toMatch(/signed in/);
+    expect(out.status).toBe("needs-signin");
     expect(h.store.getState().counter.builds).toBe(0);
   });
 });
@@ -213,7 +212,7 @@ describe("a study set is saved before anything is spent", () => {
     const m = material("timeout");
     const a = await h.store.runBuild({ text: m, courseId: null });
     expect(a.status).toBe("error");
-    if (a.status === "error") { expect(a.message).not.toMatch(/Nothing was spent/); expect(a.message).toMatch(/counts once/); }
+    if (a.status === "error") { expect(a.message).not.toMatch(/Nothing was spent/); expect(a.message).toMatch(/within 30 minutes/); }
     await h.store.runBuild({ text: m, courseId: null });
     expect(h.buildCalls.length).toBe(0 + 0); // the stub bypasses the harness list
     expect(h.store.getState().counter.builds).toBe(1);
@@ -524,5 +523,55 @@ describe("removing one bad card or question", () => {
     expect(h.store.deleteQuestion(q.id)).toBe(true);
     expect(h.store.getState().mistakes.some(m => m.questionId === q.id)).toBe(false);
     expect(h.store.getState().answers.some(a => a.questionId === q.id)).toBe(true); // history stays
+  });
+});
+
+import { DoorHost, finishSignIn, runDoor, DoorResult } from "./doors";
+describe("the account doors (the seam every screen uses)", () => {
+  const mkHost = (signedIn: boolean) => {
+    const seen: { results: DoorResult[]; needs: { job: unknown; notice: string }[] } = { results: [], needs: [] };
+    const host: DoorHost = { isSignedIn: async () => signedIn, needSignIn: (job, notice) => { seen.needs.push({ job, notice }); }, result: r => { seen.results.push(r); } };
+    return { host, seen };
+  };
+  it("a signed out phone is sent to sign in BEFORE the picker or recorder job runs, and the job waits", async () => {
+    const { host, seen } = mkHost(false);
+    let opened = 0;
+    await runDoor(host, true, async () => { opened++; return { ok: true, text: "t", label: "l" }; });
+    expect(opened).toBe(0);
+    expect(seen.needs).toHaveLength(1);
+    expect(seen.needs[0].notice).toMatch(/Nothing has been uploaded or spent/);
+    expect(await finishSignIn(host, seen.needs[0].job as never)).toBe(true);
+    expect(opened).toBe(1);
+    expect(seen.results[0]).toMatchObject({ ok: true });
+  });
+  it("local jobs (photos, text, Word files) never ask for an account", async () => {
+    const { host, seen } = mkHost(false);
+    await runDoor(host, false, async () => ({ ok: true, text: "t", label: "l" }));
+    expect(seen.needs).toHaveLength(0);
+    expect(seen.results).toHaveLength(1);
+  });
+  it("a signed in phone runs a remote job straight away", async () => {
+    const { host, seen } = mkHost(true);
+    await runDoor(host, true, async () => ({ ok: true, text: "t", label: "l" }));
+    expect(seen.needs).toHaveLength(0);
+    expect(seen.results).toHaveLength(1);
+  });
+  it("a job that comes back with an expired sign in keeps its retry for the sign in control", async () => {
+    const { host, seen } = mkHost(true);
+    const retry = async (): Promise<DoorResult> => ({ ok: true, text: "again", label: "l" });
+    await runDoor(host, true, async () => ({ ok: false, message: "x", needsSignIn: true, retry }));
+    expect(seen.results[0]).toMatchObject({ ok: false, needsSignIn: true });
+    expect(await finishSignIn(host, (seen.results[0] as { retry: () => Promise<DoorResult> }).retry)).toBe(true);
+    expect(seen.results[1]).toMatchObject({ ok: true, text: "again" });
+  });
+  it("an expired build token returns needs-signin and the same material and class run again after sign in", async () => {
+    let calls = 0;
+    const h = harness({ api: { build: async () => { calls++; throw new ApiError("unauthorized", "x", 401); } } });
+    await h.store.init();
+    const m = material("expired then fine");
+    expect((await h.store.runBuild({ text: m, courseId: null })).status).toBe("needs-signin");
+    expect(h.store.getState().counter.builds).toBe(0);
+    expect((await h.store.runBuild({ text: m, courseId: null })).status).toBe("needs-signin");
+    expect(calls).toBe(2); // the same material was sent again, and nothing was spent either time
   });
 });
