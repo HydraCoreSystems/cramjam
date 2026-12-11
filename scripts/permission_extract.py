@@ -23,5 +23,17 @@ try:
 except ET.ParseError as e:
     sys.stderr.write("permission_extract: manifest is not valid XML: %s\n" % e)
     sys.exit(2)
+ALLOWED = [
+    "android.permission.ACCESS_NETWORK_STATE", "android.permission.CAMERA", "android.permission.INTERNET",
+    "android.permission.POST_NOTIFICATIONS", "android.permission.RECEIVE_BOOT_COMPLETED", "android.permission.RECORD_AUDIO",
+    "android.permission.VIBRATE", "android.permission.WAKE_LOCK", "com.android.vending.BILLING",
+]
+if len(sys.argv) >= 3 and sys.argv[1] == "--gate":
+    # Every requested permission, in any namespace, must be on the list. One line per offender, exit 1 if any.
+    allowed = set(ALLOWED) | {sys.argv[2] + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"}
+    bad = [n for n in sorted(names) if n not in allowed]
+    for n in bad:
+        print("FAIL: requested permission %s is not on the allowed list" % n)
+    sys.exit(1 if bad else 0)
 for n in sorted(names):
     print(n)

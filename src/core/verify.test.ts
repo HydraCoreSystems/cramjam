@@ -109,3 +109,26 @@ describe("Android offers", () => {
     expect(pickAndroidOffer([], PLAN_ANNUAL)).toBeNull();
   });
 });
+
+import { spawnSync } from "node:child_process";
+describe("the permission gate in the AAB verifier", () => {
+  const manifest = (perms: string[], extra = "") => `<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.gatheringmoss.cramjam">${perms.map(p => `<uses-permission android:name="${p}"/>`).join("")}${extra}</manifest>`;
+  const run = (xml: string, mode: string[] = ["--gate", "com.gatheringmoss.cramjam"]) => spawnSync("python3", ["scripts/permission_extract.py", ...mode], { input: xml, encoding: "utf8" });
+  const good = ["android.permission.INTERNET", "android.permission.RECORD_AUDIO", "com.android.vending.BILLING", "com.gatheringmoss.cramjam.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"];
+  it("passes the allowed set", () => { expect(run(manifest(good)).status).toBe(0); });
+  it("the DUMP guard on a receiver is not a request", () => { expect(run(manifest(good, '<receiver android:permission="android.permission.DUMP"/>')).status).toBe(0); });
+  it.each([
+    "android.permission.READ_EXTERNAL_STORAGE", "android.permission.DUMP", "com.google.android.c2dm.permission.RECEIVE",
+    "com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE", "com.sec.android.provider.badge.permission.READ",
+    "me.everything.badger.permission.BADGE_COUNT_WRITE", "com.huawei.android.launcher.permission.CHANGE_BADGE", "android.permission.USE_BIOMETRIC",
+  ])("fails when %s is requested", p => {
+    const r = run(manifest([...good, p]));
+    expect(r.status).toBe(1);
+    expect(r.stdout).toContain(p);
+  });
+  it("a permission in the app's own namespace other than the androidx one fails", () => { expect(run(manifest([...good, "com.gatheringmoss.cramjam.SOMETHING"])).status).toBe(1); });
+  it("app.json blocks every removed permission so the merged manifest drops it", () => {
+    const blocked: string[] = JSON.parse(require("node:fs").readFileSync("app.json", "utf8")).expo.android.blockedPermissions;
+    for (const p of ["android.permission.READ_EXTERNAL_STORAGE", "com.google.android.c2dm.permission.RECEIVE", "com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE", "me.everything.badger.permission.BADGE_COUNT_READ", "com.oppo.launcher.permission.WRITE_SETTINGS", "android.permission.DUMP"]) expect(blocked).toContain(p);
+  });
+});
