@@ -67,7 +67,7 @@ export default function BuildView() {
     if (!ok) Alert.alert("Sharing isn't available", "This device can't open the share sheet.");
   };
 
-  const del = () => Alert.alert("Delete this study set?", "Its cards, questions and source text are removed from this device. Your Study Build count does not change.", [
+  const del = () => Alert.alert(build.origin === "sample" ? "Remove the sample?" : "Delete this study set?", build.origin === "sample" ? "This removes the sample class, its study set and everything you did in it. Your own classes, results and allowances are not touched." : "Its cards, questions and source text are removed from this device. Your Study Build count does not change.", [
     { text: "Cancel", style: "cancel" },
     { text: "Delete", style: "destructive", onPress: () => { store.deleteBuild(build.id); router.replace("/"); } },
   ]);

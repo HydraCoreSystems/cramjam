@@ -11,8 +11,17 @@ import type { AppState } from "./store";
 export const showTour = (s: AppState): boolean =>
   s.ready && !s.settings.tourSeen && s.courses.length === 0 && Object.keys(s.builds).length === 0;
 
+/** The bundled sample class is a look around. It is never part of a total, a plan, a reminder or a streak. */
+export const isSampleBuild = (b: FullBuild) => b.origin === "sample";
+export const realCourses = (s: AppState) => s.courses.filter(c => !c.sample);
+export const sampleCourse = (s: AppState) => s.courses.find(c => c.sample) ?? null;
+
+/** "all" means everything the student made or imported. The sample only appears when its own class is asked for. */
 export const buildsOf = (s: AppState, courseId: string | null | "all"): FullBuild[] =>
-  Object.values(s.builds).filter(b => courseId === "all" || b.courseId === courseId).sort((a, b) => b.createdAt - a.createdAt);
+  Object.values(s.builds).filter(b => (courseId === "all" ? !isSampleBuild(b) : b.courseId === courseId)).sort((a, b) => b.createdAt - a.createdAt);
+
+/** Mock reports for the real classes. A sample mock leaves no report in the student's history. */
+export const realReports = (s: AppState) => s.mock.reports.filter(r => !r.courseId || !s.courses.find(c => c.id === r.courseId)?.sample);
 
 export const bankOf = (s: AppState, courseId: string | null | "all"): Question[] => buildsOf(s, courseId).flatMap(b => b.questions);
 export const cardsOf = (s: AppState, courseId: string | null | "all") => buildsOf(s, courseId).flatMap(b => b.cards);
@@ -54,7 +63,8 @@ export function dueInfo(s: AppState, courseId: string | null | "all", now: numbe
 
 export const streakOf = (s: AppState, now: number) => streakFrom(s.activity, now);
 
-export const coursesLike = (s: AppState): CourseLike[] => s.courses;
+/** Courses for plans and reminders. The sample class is included only when its own plan is asked for. */
+export const coursesLike = (s: AppState, courseId?: string | null): CourseLike[] => s.courses.filter(c => !c.sample || c.id === courseId);
 
 export interface AllowanceView { text: string; low: boolean; pro: boolean; boosts: number }
 
@@ -80,11 +90,12 @@ export type HomeModel =
 
 export function homeModel(s: AppState, now: number): HomeModel {
   if (!s.ready) return { kind: "loading" };
-  if (!s.courses.length && !Object.keys(s.builds).length) return { kind: "empty" };
-  const f = finalsTarget(s.courses, now);
+  const courses = realCourses(s);
+  if (!courses.length && !Object.values(s.builds).some(b => !isSampleBuild(b))) return { kind: "empty" };
+  const f = finalsTarget(courses, now);
   if (f) return { kind: "finals", target: f };
-  const tests = upcomingTests(s.courses, now);
-  return { kind: "normal", next: tests[0] ?? null, upcoming: upcomingItems(s.courses, now).filter(i => i.at - now < 60 * DAY).slice(0, 8) };
+  const tests = upcomingTests(courses, now);
+  return { kind: "normal", next: tests[0] ?? null, upcoming: upcomingItems(courses, now).filter(i => i.at - now < 60 * DAY).slice(0, 8) };
 }
 
 export const srsCardsOf = (s: AppState, courseId: string | null | "all"): SrsCard[] => cardsOf(s, courseId).map(c => s.srs[c.id]).filter((x): x is SrsCard => !!x);

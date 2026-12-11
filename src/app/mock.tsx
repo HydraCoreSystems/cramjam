@@ -8,7 +8,7 @@ import { ResultCard, ViewHandle } from "../components/ResultCard";
 import { SourceBox } from "../components/SourceBox";
 import { Bar, Body, Btn, Chip, Empty, H1, Kicker, Label, Note, Ring, Row, Screen } from "../components/ui";
 import { FREE_MOCKS_PER_MONTH, counterNow } from "../core/counter";
-import { bankOf } from "../core/selectors";
+import { bankOf, realReports } from "../core/selectors";
 import { MISTAKE_REASONS, MOCK_LENGTHS, MockDifficulty, MockReport, Question, SECONDS_PER_QUESTION, checkAnswer } from "../core/study";
 import { shareView } from "../services/share";
 import { useApp } from "../state/AppProvider";
@@ -237,10 +237,10 @@ export default function Mock() {
           <Btn label="START THE CLOCK" onPress={start} />
         </>
       )}
-      {state.mock.reports.length ? (
+      {realReports(state).length ? (
         <>
           <Label>PAST REPORTS</Label>
-          {[...state.mock.reports].reverse().slice(0, 5).map(r => (
+          {[...realReports(state)].reverse().slice(0, 5).map(r => (
             <Btn key={r.id} kind="ghost" label={`${new Date(r.at).toLocaleDateString()} · ${r.pct}% · ${r.correct}/${r.total}`} onPress={() => setReport(r)} />
           ))}
         </>

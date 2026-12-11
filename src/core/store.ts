@@ -9,6 +9,7 @@ import { dayKey, monthKey } from "./dates";
 import { Entitlement, NO_ENTITLEMENT, ActiveSubLike, PurchaseLike, PurchaseOutcome, PRO_MONTHLY_BUILDS, PRODUCT_SKUS, applyActiveSubscriptions, applyPurchase, isPro, spendBoost } from "./entitlement";
 import { DailyNotification, PlannedNotification, planDailyNotifications, planDatedNotifications } from "./notifPlan";
 import { upcomingTests } from "./plan";
+import { checkAnswers, checkBuild, checkCourses, checkIndex, checkMeta, checkMistakes, checkMock, checkSrs, type Checked } from "./repair";
 import { MAX_BUILD_CHARS, MAX_SYLLABUS_CHARS, MIN_BUILD_CHARS, capText } from "./limits";
 import { chunkText, topChunks } from "./retrieve";
 import { Rating, SrsCard, reviewCard, reviewNew } from "./srs";
@@ -49,7 +50,7 @@ export interface Deps {
   track?: (name: EventName, tag?: string) => void;
 }
 
-export interface Course { id: string; name: string; createdAt: number; items: SkeletonItem[] }
+export interface Course { id: string; name: string; createdAt: number; items: SkeletonItem[]; /** The bundled sample class. Kept apart from every real total. */ sample?: boolean }
 export interface Settings { warmupEnabled: boolean; warmupHour: number; dailyMinutes: number; tourSeen: boolean }
 export interface FocusSession { at: number; minutes: number; goal: string }
 export interface MockSession { id: string; courseId: string | null; questionIds: string[]; startedAt: number; limitSec: number; difficulty: MockDifficulty; results: Record<string, MockResult> }
@@ -71,6 +72,10 @@ export interface AppState {
   settings: Settings;
   /** True while the last attempt to save to this device failed. Shown to the student, retried on the next change. */
   saveFailed: boolean;
+  /** Names of stored slices that had unreadable records at launch. The records are set aside, not deleted. */
+  repaired: string[];
+  /** Whether the server lets free accounts read recordings. Null until the server has said. */
+  freeAudio: boolean | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = { warmupEnabled: true, warmupHour: 18, dailyMinutes: 60, tourSeen: false };
@@ -91,11 +96,13 @@ export const initialState = (now: number): AppState => ({
   mock: { active: null, reports: [] },
   settings: DEFAULT_SETTINGS,
   saveFailed: false,
+  repaired: [],
+  freeAudio: null,
 });
 
 const K = {
   meta: "cj.v1.meta", courses: "cj.v1.courses", srs: "cj.v1.srs", answers: "cj.v1.answers", mistakes: "cj.v1.mistakes",
-  mock: "cj.v1.mock", index: "cj.v1.builds", build: (id: string) => `cj.v1.build.${id}`, src: (id: string) => `cj.v1.src.${id}`,
+  mock: "cj.v1.mock", index: "cj.v1.builds", quarantine: (name: string) => `cj.v1.quarantine.${name}`, build: (id: string) => `cj.v1.build.${id}`, src: (id: string) => `cj.v1.src.${id}`,
 };
 type Slice = "meta" | "courses" | "srs" | "answers" | "mistakes" | "mock" | "builds";
 
@@ -163,18 +170,34 @@ export class AppStore {
     // Startup reads fail soft: a storage, keychain or sign in failure leaves the app running
     // signed out with empty data, never aborts it.
     const kv = { get: async <T,>(key: string, fallback: T): Promise<T> => { try { return (await this.d.kv.get<T>(key, fallback)) ?? fallback; } catch { return fallback; } } };
-    const [meta, courses, srs, answers, mistakes, mock, index, counter, user] = await Promise.all([
-      kv.get<Partial<Pick<AppState, "entitlement" | "proUsage" | "activity" | "sessions" | "settings">>>(K.meta, {}),
-      kv.get<Course[]>(K.courses, []),
-      kv.get<Record<string, SrsCard>>(K.srs, {}),
-      kv.get<Answer[]>(K.answers, []),
-      kv.get<Mistake[]>(K.mistakes, []),
-      kv.get<AppState["mock"]>(K.mock, { active: null, reports: [] }),
-      kv.get<string[]>(K.index, []),
+    const [metaRaw, coursesRaw, srsRaw, answersRaw, mistakesRaw, mockRaw, indexRaw, counter, user] = await Promise.all([
+      kv.get<unknown>(K.meta, null),
+      kv.get<unknown>(K.courses, null),
+      kv.get<unknown>(K.srs, null),
+      kv.get<unknown>(K.answers, null),
+      kv.get<unknown>(K.mistakes, null),
+      kv.get<unknown>(K.mock, null),
+      kv.get<unknown>(K.index, null),
       this.counter.load().catch(() => this.counter.value),
       Promise.resolve().then(() => this.d.auth.current()).catch(() => null),
     ]);
-    const loaded = await Promise.all((Array.isArray(index) ? index : []).map(id => kv.get<FullBuild | null>(K.build(id), null)));
+    // Every slice is checked. Unreadable records are set aside under a quarantine key, readable ones are kept.
+    const repaired: string[] = [];
+    const take = async <T,>(name: string, c: Checked<T>): Promise<T> => {
+      if (c.bad.length || c.wholeSliceBad) { repaired.push(name); await this.quarantine(name, c.bad); }
+      return c.value;
+    };
+    const meta = await take("meta", checkMeta(metaRaw));
+    const courses = await take("courses", checkCourses(coursesRaw));
+    const srs = await take("srs", checkSrs(srsRaw));
+    const answers = await take("answers", checkAnswers(answersRaw));
+    const mistakes = await take("mistakes", checkMistakes(mistakesRaw));
+    const mock = await take("mock", checkMock(mockRaw));
+    const index = await take("builds", checkIndex(indexRaw));
+    const loaded = await Promise.all(index.map(async id => {
+      const c = checkBuild(await kv.get<unknown>(K.build(id), null));
+      return take(`build.${id}`, c);
+    }));
     const builds: Record<string, FullBuild> = {};
     for (const b of loaded) if (b) builds[b.id] = b;
     const month = monthKey(now);
@@ -187,12 +210,22 @@ export class AppStore {
       proUsage,
       user: user ? { id: user.user } : null,
       courses, builds, srs, answers, mistakes, mock,
-      activity: meta.activity ?? {},
-      sessions: meta.sessions ?? [],
+      activity: meta.activity,
+      sessions: meta.sessions,
       settings: { ...DEFAULT_SETTINGS, ...meta.settings },
+      repaired,
     };
     this.emit();
     void this.syncNotifications();
+  }
+
+  /** Keeps what could not be read, so nothing is lost. Merges with what was set aside before. */
+  private async quarantine(name: string, bad: unknown[]): Promise<void> {
+    try {
+      const key = K.quarantine(name);
+      const before = await this.d.kv.get<unknown[]>(key, []);
+      await this.d.kv.set(key, [...(Array.isArray(before) ? before : []), ...bad].slice(-200));
+    } catch { /* setting aside never blocks opening the app */ }
   }
 
   private emit() { for (const l of this.listeners) l(); }
@@ -249,11 +282,17 @@ export class AppStore {
   isPro(): boolean { return isPro(this.s.entitlement, this.d.now()); }
 
   /** Where the next Study Build would be paid from, or why it is blocked. */
+  /** Pro builds used this calendar month. A count from an earlier month reads as zero, even if the app stayed open across midnight. */
+  proUsed(): number {
+    const u = this.s.proUsage;
+    return u.month === monthKey(this.d.now()) ? u.used : 0;
+  }
+
   buildGate(): BuildGateResult {
     const e = this.s.entitlement;
     const pro = this.isPro();
     if (pro) {
-      if (this.s.proUsage.used < PRO_MONTHLY_BUILDS) return { allowed: true, source: "pro" };
+      if (this.proUsed() < PRO_MONTHLY_BUILDS) return { allowed: true, source: "pro" };
     } else if (gate("build", this.s.counter, false, this.d.now()).allowed) {
       return { allowed: true, source: "free" };
     }
@@ -311,9 +350,9 @@ export class AppStore {
    */
   addSample(): { courseId: string; buildId: string } {
     const now = this.d.now();
-    let course = this.s.courses.find(c => c.name === SAMPLE_COURSE_NAME);
+    let course = this.s.courses.find(c => c.sample || c.name === SAMPLE_COURSE_NAME);
     if (!course) {
-      course = { id: this.d.newId(), name: SAMPLE_COURSE_NAME, createdAt: now, items: sampleItems(now, this.d.newId) };
+      course = { id: this.d.newId(), name: SAMPLE_COURSE_NAME, createdAt: now, items: sampleItems(now, this.d.newId), sample: true };
       this.commit({ courses: [...this.s.courses, course] }, ["courses"]);
       void this.syncNotifications();
     }
@@ -349,6 +388,7 @@ export class AppStore {
 
   /** Deleting a course keeps its builds as shared style decks. The courses counter never goes back down. */
   deleteCourse(courseId: string) {
+    if (this.s.courses.find(c => c.id === courseId)?.sample) return this.removeSample();
     const builds = { ...this.s.builds };
     const touched: string[] = [];
     for (const b of Object.values(builds)) if (b.courseId === courseId) { builds[b.id] = { ...b, courseId: null }; touched.push(b.id); }
@@ -399,16 +439,38 @@ export class AppStore {
       try {
         build = normalizeBuild(raw, { id, hash, courseId: course?.id ?? null, courseName: course?.name ?? "", now: this.d.now(), origin: "generated" });
       } catch (e) {
-        return { status: "error", message: e instanceof BuildResponseError ? `${e.message} Nothing was spent. Try again.` : describeApiError(new ApiError("bad-response", ""), "build") };
+        return { status: "error", message: e instanceof BuildResponseError ? `${e.message} Nothing was taken from this phone. Trying again counts once at most.` : describeApiError(new ApiError("bad-response", ""), "build") };
       }
-      // 4. Spend exactly one build, only now that a valid set is in hand.
-      await this.spend(g.source);
-      await this.d.kv.set(K.src(id), capped.text).catch(() => this.markSaveFailed());
+      // 4. Keep the set on this phone first, and check it can be read back. Only then spend. If the phone cannot
+      // keep it, nothing is spent, and asking again returns the same set from the server at no extra count.
+      const kept = await this.persistBuild(id, build, capped.text);
+      if (!kept) {
+        this.d.track?.("build_failed", "save");
+        return { status: "error", message: "Finale made the study set but this phone could not save it, so nothing was spent. Free up some space on the phone and try again. The same set comes back without a second count." };
+      }
       this.commit({ builds: { ...this.s.builds, [id]: build } }, ["builds"], [id]);
+      await this.spend(g.source);
       this.d.track?.("build_ok", g.source);
       return { status: "ok", build, spent: g.source };
     } finally {
       this.building = false;
+    }
+  }
+
+  /** Writes the source, the set and the index entry, then reads the set back. False when any of it did not stick. */
+  private async persistBuild(id: string, build: FullBuild, text: string): Promise<boolean> {
+    const { kv } = this.d;
+    try {
+      await kv.set(K.src(id), text);
+      await kv.set(K.build(id), build);
+      const ids = Array.from(new Set([...Object.keys(this.s.builds), id]));
+      await kv.set(K.index, ids);
+      const back = await kv.get<FullBuild | null>(K.build(id), null);
+      const idx = await kv.get<string[]>(K.index, []);
+      return !!back && back.id === id && Array.isArray(back.questions) && back.questions.length === build.questions.length && idx.includes(id);
+    } catch {
+      await kv.remove(K.build(id)).catch(() => undefined);
+      return false;
     }
   }
 
@@ -417,7 +479,7 @@ export class AppStore {
       this.counter.value = await this.counter.bump("builds");
       this.commit({ counter: this.counter.value }, []);
     } else if (source === "pro") {
-      this.commit({ proUsage: { month: monthKey(this.d.now()), used: this.s.proUsage.used + 1 } }, ["meta"]);
+      this.commit({ proUsage: { month: monthKey(this.d.now()), used: this.proUsed() + 1 } }, ["meta"]);
     } else {
       this.commit({ entitlement: spendBoost(this.s.entitlement) }, ["meta"]);
     }
@@ -427,7 +489,33 @@ export class AppStore {
     return this.d.kv.get<string | null>(K.src(buildId), null);
   }
 
+  /**
+   * One action removes the sample: its class, its study set and its source, its cards' review state, its answers and
+   * mistakes, and any mock taken on it. Nothing else changes and nothing is given back or taken off an allowance,
+   * because the sample never spent one.
+   */
+  removeSample() {
+    const sampleCourses = new Set(this.s.courses.filter(c => c.sample).map(c => c.id));
+    const sampleBuilds = Object.values(this.s.builds).filter(b => b.origin === "sample" || (b.courseId && sampleCourses.has(b.courseId)));
+    const cardIds = new Set(sampleBuilds.flatMap(b => b.cards.map(c => c.id)));
+    const questionIds = new Set(sampleBuilds.flatMap(b => b.questions.map(q => q.id)));
+    const builds = { ...this.s.builds };
+    for (const b of sampleBuilds) { delete builds[b.id]; void this.d.kv.remove(K.src(b.id)); }
+    const srs = Object.fromEntries(Object.entries(this.s.srs).filter(([id]) => !cardIds.has(id)));
+    const a = this.s.mock.active;
+    const activeIsSample = !!a && (a.courseId ? sampleCourses.has(a.courseId) : a.questionIds.every(id => questionIds.has(id)));
+    this.commit({
+      courses: this.s.courses.filter(c => !c.sample),
+      builds, srs,
+      answers: this.s.answers.filter(x => !questionIds.has(x.questionId)),
+      mistakes: this.s.mistakes.filter(m => !questionIds.has(m.questionId)),
+      mock: { active: activeIsSample ? null : a, reports: this.s.mock.reports.filter(r => !(r.courseId && sampleCourses.has(r.courseId))) },
+    }, ["courses", "builds", "srs", "answers", "mistakes", "mock"], sampleBuilds.map(b => b.id));
+    void this.syncNotifications();
+  }
+
   deleteBuild(buildId: string) {
+    if (this.s.builds[buildId]?.origin === "sample") return this.removeSample();
     const builds = { ...this.s.builds };
     delete builds[buildId];
     void this.d.kv.remove(K.src(buildId));
@@ -475,10 +563,12 @@ export class AppStore {
   reviewCard(cardId: string, rating: Rating) {
     const now = this.d.now();
     const build = Object.values(this.s.builds).find(b => b.cards.some(c => c.id === cardId));
-    const opts = { capAt: this.examCap(build?.courseId ?? null) };
+    const sample = build?.origin === "sample";
+    const opts = { capAt: sample ? undefined : this.examCap(build?.courseId ?? null) };
     const prev = this.s.srs[cardId];
     const next = prev ? reviewCard(prev, rating, now, opts) : reviewNew(cardId, rating, now, opts);
-    this.commit({ srs: { ...this.s.srs, [cardId]: next }, activity: this.bumpActivity() }, ["srs", "meta"]);
+    // Sample practice never counts toward the student's streak.
+    this.commit({ srs: { ...this.s.srs, [cardId]: next }, ...(sample ? {} : { activity: this.bumpActivity() }) }, sample ? ["srs"] : ["srs", "meta"]);
   }
 
   /**
@@ -491,14 +581,23 @@ export class AppStore {
     const answer: Answer = { questionId: q.id, topic: q.topic, correct, confidence, at: now, mode };
     const answers = [...this.s.answers, answer].slice(-ANSWER_LOG_CAP);
     const known = this.s.mistakes.find(m => m.questionId === q.id);
-    const patch: Partial<AppState> = { answers, activity: this.bumpActivity() };
-    const dirty: Slice[] = ["answers", "meta"];
+    const sample = this.isSampleQuestion(q.id);
+    const patch: Partial<AppState> = sample ? { answers } : { answers, activity: this.bumpActivity() };
+    const dirty: Slice[] = sample ? ["answers"] : ["answers", "meta"];
     if (known) {
       patch.mistakes = resolveRetest(this.s.mistakes, q.id, correct, now);
       dirty.push("mistakes");
     }
     this.commit(patch, dirty);
     return { needsReason: !correct && !known };
+  }
+
+  private isSampleQuestion(id: string): boolean {
+    return Object.values(this.s.builds).some(b => b.origin === "sample" && b.questions.some(q => q.id === id));
+  }
+  private isSampleScope(courseId: string | null, bank: Question[]): boolean {
+    if (courseId && this.s.courses.find(c => c.id === courseId)?.sample) return true;
+    return bank.length > 0 && bank.every(q => this.isSampleQuestion(q.id));
   }
 
   markMistake(questionId: string, reason: MistakeReason) {
@@ -510,13 +609,15 @@ export class AppStore {
   async startMock(bank: Question[], courseId: string | null, length: number, difficulty: MockDifficulty): Promise<{ ok: true; session: MockSession } | { ok: false; reason: "paywall" | "empty" }> {
     if (this.s.mock.active) return { ok: true, session: this.s.mock.active };
     if (!bank.length) return { ok: false, reason: "empty" };
-    if (!this.mockGate().allowed) return { ok: false, reason: "paywall" };
+    // A mock on the sample class is a look around: it needs no allowance and spends none.
+    const sample = this.isSampleScope(courseId, bank);
+    if (!sample && !this.mockGate().allowed) return { ok: false, reason: "paywall" };
     const now = this.d.now();
     const qs = assembleMock(bank, length, difficulty, now);
     const session: MockSession = { id: this.d.newId(), courseId, questionIds: qs.map(q => q.id), startedAt: now, limitSec: qs.length * SECONDS_PER_QUESTION[difficulty], difficulty, results: {} };
     // The free mock is counted when it starts, so a free student cannot restart it for another go.
     // A Pro student's mock is never counted against the free allowance.
-    if (!this.isPro()) this.counter.value = await this.counter.bump("mocks");
+    if (!this.isPro() && !sample) this.counter.value = await this.counter.bump("mocks");
     this.commit({ counter: this.counter.value, mock: { ...this.s.mock, active: session } }, ["mock"]);
     return { ok: true, session };
   }
@@ -540,7 +641,10 @@ export class AppStore {
       ...this.s.answers,
       ...results.filter(r => r.response != null).map((r): Answer => ({ questionId: r.questionId, topic: ordered.find(q => q.id === r.questionId)?.topic ?? "", correct: r.correct, confidence: r.confidence, at: now, mode: "mock" })),
     ].slice(-ANSWER_LOG_CAP);
-    this.commit({ mock: { active: null, reports: [...this.s.mock.reports, report] }, answers, activity: this.bumpActivity(results.length) }, ["mock", "answers", "meta"]);
+    const sample = !!a.courseId && !!this.s.courses.find(c => c.id === a.courseId)?.sample;
+    // A sample mock keeps no report in the student's history and adds nothing to the streak. Its answers are
+    // the sample's own and stay out of every real total.
+    this.commit({ mock: { active: null, reports: sample ? this.s.mock.reports : [...this.s.mock.reports, report] }, answers, ...(sample ? {} : { activity: this.bumpActivity(results.length) }) }, sample ? ["mock", "answers"] : ["mock", "answers", "meta"]);
     return report;
   }
 
@@ -550,7 +654,7 @@ export class AppStore {
   // Learning modes (server) ---------------------------------------------------
 
   private async courseChunks(courseId: string | null): Promise<string[]> {
-    const builds = Object.values(this.s.builds).filter(b => (courseId ? b.courseId === courseId : true));
+    const builds = Object.values(this.s.builds).filter(b => (courseId ? b.courseId === courseId : b.origin !== "sample"));
     const parts: string[] = [];
     for (const b of builds) {
       const src = await this.sourceText(b.id);
@@ -609,21 +713,28 @@ export class AppStore {
    * check (offline, or Google checking is not switched on yet) the local entitlement from the store is left alone.
    */
   async verifyActiveSubscriptions(subs: ActiveSubLike[], platform: string): Promise<void> {
-    const claims = subs.filter(s => s.isActive !== false).map(s => claimOf({ productId: s.productId, purchaseToken: s.purchaseToken ?? s.purchaseTokenAndroid ?? null, platform })).filter((c): c is PurchaseClaim => !!c);
+    const claims = subs.filter(x => x.isActive !== false).map(x => claimOf({ productId: x.productId, purchaseToken: x.purchaseToken ?? x.purchaseTokenAndroid ?? null, platform })).filter((c): c is PurchaseClaim => !!c);
     let view: ServerEntitlement | null = null;
     let unverifiable = false;
     for (const c of claims) {
       try { view = await this.d.api.verifyPurchase(c); }
       catch (e) { if (!(e instanceof ApiError && e.kind === "rejected")) unverifiable = true; }
     }
-    if (!view && claims.length && !unverifiable) { try { view = await this.d.api.getEntitlement(); } catch { /* keep the local entitlement */ } }
+    // Signed in, with or without an active subscription: ask what the server holds. A reinstall with only a Boost
+    // pack, or a lapsed Pro with Boost left, has no subscription to send but still has an account record.
+    if (!view && !unverifiable && await this.signedIn()) { try { view = await this.d.api.getEntitlement(); } catch { unverifiable = true; } }
     if (view && !unverifiable) { this.reconcile(view); await this.flush(); }
   }
 
   /** The server's record replaces the local Pro date and Boost count. */
   private reconcile(v: ServerEntitlement) {
     const next: Entitlement = { ...this.s.entitlement, until: v.tier === "pro" ? v.until : null, boosts: v.boostLeft };
-    if (next.until !== this.s.entitlement.until || next.boosts !== this.s.entitlement.boosts) this.commit({ entitlement: next }, ["meta"]);
+    const patch: Partial<AppState> = {};
+    if (next.until !== this.s.entitlement.until || next.boosts !== this.s.entitlement.boosts) patch.entitlement = next;
+    // A reinstall forgets this month's Pro count; the server kept it. Take the larger of the two, never less.
+    if (v.tier === "pro" && v.proBuildsThisMonth != null && v.proBuildsThisMonth > this.proUsed()) patch.proUsage = { month: monthKey(this.d.now()), used: v.proBuildsThisMonth };
+    if (v.freeAudio != null && v.freeAudio !== this.s.freeAudio) patch.freeAudio = v.freeAudio;
+    if (Object.keys(patch).length) this.commit(patch, ["meta"]);
   }
 
   /** The store answered with the active subscriptions. Authoritative for Pro. */
@@ -647,8 +758,9 @@ export class AppStore {
   async syncNotifications(): Promise<void> {
     try {
       const now = this.d.now();
-      const dated = planDatedNotifications(this.s.courses, now);
-      const daily = planDailyNotifications({ warmupEnabled: this.s.settings.warmupEnabled, warmupHour: this.s.settings.warmupHour, hasUpcomingTest: upcomingTests(this.s.courses, now).length > 0 });
+      const real = this.s.courses.filter(c => !c.sample);
+      const dated = planDatedNotifications(real, now);
+      const daily = planDailyNotifications({ warmupEnabled: this.s.settings.warmupEnabled, warmupHour: this.s.settings.warmupHour, hasUpcomingTest: upcomingTests(real, now).length > 0 });
       await this.d.notifier.sync(dated, daily);
     } catch {
       // Notifications are a convenience. A failure never blocks studying.
@@ -684,7 +796,7 @@ export class AppStore {
     ]);
     await this.d.auth.signOut().catch(() => undefined);
     const fresh = initialState(this.d.now());
-    this.s = { ...fresh, ready: true, counter: this.s.counter, entitlement: this.s.entitlement, proUsage: this.s.proUsage };
+    this.s = { ...fresh, ready: true, counter: this.s.counter, entitlement: this.s.entitlement, proUsage: this.s.proUsage, freeAudio: this.s.freeAudio };
     this.dirty.add("meta");
     this.emit();
     this.chain = this.chain.then(() => this.writeDirty()).catch(() => undefined);

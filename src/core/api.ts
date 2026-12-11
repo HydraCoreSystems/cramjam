@@ -22,7 +22,13 @@ export interface TranscribeRequest { pathname: string; filename: string; duratio
 export interface TranscribeResult { text: string; durationSeconds: number }
 
 /** What the server holds for this account after checking purchases with Google Play or the App Store. */
-export interface ServerEntitlement { tier: "free" | "pro"; until: number | null; boostLeft: number }
+export interface ServerEntitlement {
+  tier: "free" | "pro"; until: number | null; boostLeft: number;
+  /** Study Builds this account paid from Pro this month on the server. Null from an older server. */
+  proBuildsThisMonth?: number | null;
+  /** Whether free accounts can read recordings. Null from an older server (treated as not known). */
+  freeAudio?: boolean | null;
+}
 export interface PurchaseClaim { platform: "google" | "apple"; productId: string; token: string }
 
 export interface Api {
@@ -96,9 +102,11 @@ export function createApi(opts: ApiOptions): Api {
   }
 
   const entitlementOf = (raw: unknown): ServerEntitlement => {
-    const r = raw as { tier?: unknown; until?: unknown; boostLeft?: unknown } | null;
+    const r = raw as { tier?: unknown; until?: unknown; boostLeft?: unknown; proBuildsThisMonth?: unknown; freeAudio?: unknown } | null;
     if ((r?.tier !== "free" && r?.tier !== "pro") || typeof r.boostLeft !== "number") throw new ApiError("bad-response", "The server sent back something Finale could not read.");
-    return { tier: r.tier, until: typeof r.until === "number" ? r.until : null, boostLeft: Math.max(0, Math.floor(r.boostLeft)) };
+    return { tier: r.tier, until: typeof r.until === "number" ? r.until : null, boostLeft: Math.max(0, Math.floor(r.boostLeft)),
+      proBuildsThisMonth: typeof r.proBuildsThisMonth === "number" && r.proBuildsThisMonth >= 0 ? Math.floor(r.proBuildsThisMonth) : null,
+      freeAudio: typeof r.freeAudio === "boolean" ? r.freeAudio : null };
   };
 
   return {
@@ -146,11 +154,15 @@ export function createApi(opts: ApiOptions): Api {
   };
 }
 
-/** Plain words for the student. Used wherever a call fails; nothing is spent on any failure. */
+/**
+ * Plain words for the student. "Nothing was spent" is only printed where it is proved: a refusal before any work,
+ * or a failure before the study set was made. A build whose answer never reached the phone is different: the
+ * server may have finished it, so those messages say what is true. Asking again returns the same set and counts once.
+ */
 export function describeApiError(e: unknown, what: "build" | "syllabus" | "ask" | "account" | "extract" | "transcribe"): string {
   if (e instanceof ApiError && e.kind === "rejected" && what !== "account") return /nothing was spent/i.test(e.message) ? e.message : `${e.message} Nothing was spent.`;
   if (what === "extract" || what === "transcribe") return describeFileError(e, what);
-  if (!(e instanceof ApiError)) return what === "account" ? "Something went wrong. Nothing was deleted. Try again." : "Something went wrong. Nothing was spent. Try again.";
+  if (!(e instanceof ApiError)) return what === "account" ? "Something went wrong. Nothing was deleted. Try again." : what === "build" ? "Something went wrong. Nothing was taken from this phone. Trying again counts once at most." : "Something went wrong. Nothing was spent. Try again.";
   if (what === "account") {
     return e.kind === "unauthorized" ? "Your sign in has expired. Sign in again, then delete your account. Nothing was deleted."
       : e.kind === "unreachable" ? "Finale can't reach its server right now, so your account can't be deleted yet. Nothing was deleted. Try again when you're online."
@@ -159,7 +171,7 @@ export function describeApiError(e: unknown, what: "build" | "syllabus" | "ask" 
   switch (e.kind) {
     case "unreachable":
       return what === "build"
-        ? "Finale can't reach its server right now, so a new study set can't be made. Nothing was spent. Everything you've already built still works."
+        ? "Finale lost the connection before the study set came back. Nothing was taken from this phone. If the server finished it, trying again gets the same set and it counts once. Everything you've already built still works."
         : what === "syllabus"
           ? "Finale can't reach its server right now, so the syllabus can't be read. You can add the dates by hand instead. No Study Build is used."
           : "Finale can't reach its server right now, so this can't be answered. Your saved material still works.";
@@ -168,9 +180,9 @@ export function describeApiError(e: unknown, what: "build" | "syllabus" | "ask" 
     case "limit":
       return "You've reached an allowance for now. Nothing was spent.";
     case "bad-response":
-      return "The server sent back something Finale couldn't use. Nothing was spent. Try again in a moment.";
+      return what === "build" ? "The study set came back in a form Finale couldn't use. Nothing was taken from this phone. Trying again counts once at most." : "The server sent back something Finale couldn't use. Nothing was spent. Try again in a moment.";
     default:
-      return "The server had a problem. Nothing was spent. Try again in a moment.";
+      return what === "build" ? "The server had a problem. Nothing was taken from this phone. Trying again counts once at most." : "The server had a problem. Nothing was spent. Try again in a moment.";
   }
 }
 

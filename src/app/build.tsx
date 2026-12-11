@@ -6,7 +6,7 @@ import { SignIn } from "../components/SignIn";
 import { Body, Btn, Chip, Field, H1, Kicker, Label, Note, Row, Screen } from "../components/ui";
 import { guessCourseForText } from "../core/intakeMatch";
 import { MAX_BUILD_CHARS, MIN_BUILD_CHARS, capText } from "../core/limits";
-import { allowanceView } from "../core/selectors";
+import { allowanceView, realCourses } from "../core/selectors";
 import { LectureRecorder } from "../components/LectureRecorder";
 import { fromAudioFile, fromFile, fromPhoto, transcribeFile } from "../services/intake";
 import { useApp } from "../state/AppProvider";
@@ -27,9 +27,10 @@ export default function Build() {
   const topicOnly = text.trim().length === 0 && topic.trim().length > 1;
   const material = topicOnly ? `Topic: ${topic.trim()}` : text;
   const capped = useMemo(() => capText(material, MAX_BUILD_CHARS), [material]);
-  const guess = useMemo(() => guessCourseForText(material, state.courses), [material, state.courses]);
+  const realList = useMemo(() => realCourses(state), [state]);
+  const guess = useMemo(() => guessCourseForText(material, realList), [material, realList]);
   const chosen = courseId === undefined ? guess : courseId;
-  const needsPick = state.courses.length > 1 && chosen == null;
+  const needsPick = realList.length > 1 && chosen == null;
   const enough = topicOnly || capped.text.length >= MIN_BUILD_CHARS;
   const allowance = allowanceView(state, now);
 
@@ -66,13 +67,13 @@ export default function Build() {
       <H1>Make a Study Build</H1>
       <Body>One source becomes a summary, flashcards, a practice quiz, likely questions, and a facts sheet. One build, one pass.</Body>
 
-      {state.courses.length === 0 ? (
+      {realList.length === 0 ? (
         <Note tone="info" title="NO CLASS YET">Builds can stand alone, but your course dates, plan and weak spot report work best once you add a syllabus. Syllabus setup is free.</Note>
       ) : (
         <>
           <Label>FILE IT UNDER</Label>
           <Row wrap>
-            {state.courses.map(c => <Chip key={c.id} label={c.name} selected={chosen === c.id} onPress={() => setCourseId(c.id)} />)}
+            {realList.map(c => <Chip key={c.id} label={c.name} selected={chosen === c.id} onPress={() => setCourseId(c.id)} />)}
             <Chip label="NO CLASS" selected={chosen === null && courseId === null} onPress={() => setCourseId(null)} color={C.violet} />
           </Row>
           {guess && courseId === undefined ? <Body>Filed under your class automatically. Change it above if that is wrong.</Body> : null}

@@ -50,14 +50,20 @@ describe("counter persistence used by the state layer", () => {
     expect(Object.keys(b.store.getState().builds)).toHaveLength(1);
   });
 
-  it("a failing write to one copy never loses the other", async () => {
+  it("a write that fails on this phone spends nothing, and asking again counts once", async () => {
     const h = harness();
     await h.store.init();
     h.app.failWrites = true;
-    await h.store.runBuild({ text: material("keychain only"), courseId: null });
+    const out = await h.store.runBuild({ text: material("keychain only"), courseId: null });
+    expect(out.status).toBe("error");
+    if (out.status === "error") expect(out.message).toContain("nothing was spent");
+    expect(JSON.parse(h.chain.data.get(COUNTER_KEY)!).builds).toBe(0); // no spend at all
+    expect(h.store.getState().counter.builds).toBe(0);
+    expect(Object.keys(h.store.getState().builds)).toHaveLength(0);
+    h.app.failWrites = false;
+    const again = await h.store.runBuild({ text: material("keychain only"), courseId: null });
+    expect(again.status).toBe("ok");
     expect(JSON.parse(h.chain.data.get(COUNTER_KEY)!).builds).toBe(1);
-    expect(h.store.getState().saveFailed).toBe(true); // and the student is told
-    expect(Object.keys(h.store.getState().builds)).toHaveLength(1); // the build is still in memory
   });
 });
 
@@ -131,7 +137,7 @@ describe("sign in, honest failures, and spending only on success", () => {
     await h.store.init();
     const out = await h.store.runBuild({ text: material("down"), courseId: null });
     expect(out.status).toBe("error");
-    if (out.status === "error") expect(out.message).toContain("can't reach its server");
+    if (out.status === "error") expect(out.message).toContain("lost the connection");
     expect(h.store.getState().counter.builds).toBe(0);
   });
 

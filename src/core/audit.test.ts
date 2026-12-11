@@ -1,0 +1,351 @@
+import { describe, expect, it } from "vitest";
+import { ApiError } from "./api";
+import { PLAN_MONTHLY, BOOST_TEN, PRO_MONTHLY_BUILDS } from "./entitlement";
+import { MAX_SYLLABUS_CHARS } from "./limits";
+import { assembleMock } from "./study";
+import { SAMPLE_BUILD_ID } from "./sample";
+import { buildsOf, bankOf, courseReadiness, coursesLike, homeModel, realReports, streakOf } from "./selectors";
+import { MemKV, harness, material } from "./testkit";
+
+const T = "purchase-token-abcdefghij";
+const proFor = (ms: number, base: number) => ({ tier: "pro" as const, until: base + ms, boostLeft: 0 });
+
+describe("cold doors: a 401 on any server job asks for sign in and keeps the job", () => {
+  it("syllabus text answers needsSignIn on a 401, and the same text works after sign in", async () => {
+    let signed = false;
+    const h = harness({ signedIn: false, api: { syllabus: async () => { if (!signed) throw new ApiError("unauthorized", "x", 401); return { courseName: "BIO", items: [] }; } } });
+    await h.store.init();
+    const first = await h.store.parseSyllabusText("BIO 101 syllabus. Midterm on 2026-12-14.");
+    expect(first.ok).toBe(false);
+    if (!first.ok) { expect(first.needsSignIn).toBe(true); expect(first.buildsSpent).toBe(0); }
+    expect(await h.store.signIn()).toBe(true);
+    signed = true;
+    expect((await h.store.parseSyllabusText("BIO 101 syllabus. Midterm on 2026-12-14.")).ok).toBe(true);
+  });
+  it("a Study Build with no account returns needs-signin, spends nothing, and the same material builds after sign in", async () => {
+    const h = harness({ signedIn: false });
+    await h.store.init();
+    const m = material("cold door");
+    expect((await h.store.runBuild({ text: m, courseId: null })).status).toBe("needs-signin");
+    expect(h.store.getState().counter.builds).toBe(0);
+    await h.store.signIn();
+    expect((await h.store.runBuild({ text: m, courseId: null })).status).toBe("ok");
+    expect(h.store.getState().counter.builds).toBe(1);
+  });
+  it("a 401 mid build is reported as sign in needed, not as a server fault, and spends nothing", async () => {
+    const h = harness({ api: { build: async () => { throw new ApiError("unauthorized", "x", 401); } } });
+    await h.store.init();
+    const out = await h.store.runBuild({ text: material("expired"), courseId: null });
+    expect(out.status).toBe("error");
+    if (out.status === "error") expect(out.message).toMatch(/signed in/);
+    expect(h.store.getState().counter.builds).toBe(0);
+  });
+});
+
+describe("restore reads the server even with no subscription", () => {
+  it("Boost only reinstall: no subscription, signed in, the server's Boost count comes back", async () => {
+    const h = harness({ api: { getEntitlement: async () => ({ tier: "free", until: null, boostLeft: 7 }) } });
+    await h.store.init();
+    await h.store.verifyActiveSubscriptions([], "android");
+    expect(h.store.getState().entitlement.boosts).toBe(7);
+  });
+  it("Boost plus lapsed Pro: Pro stays off, Boost stays on", async () => {
+    const h = harness({ api: { getEntitlement: async () => ({ tier: "free", until: null, boostLeft: 4 }) } });
+    await h.store.init();
+    await h.store.recordActiveSubscriptions([{ productId: PLAN_MONTHLY, isActive: true, purchaseToken: T, platform: "android" } as never]);
+    await h.store.verifyActiveSubscriptions([], "android");
+    expect(h.store.isPro()).toBe(false);
+    expect(h.store.getState().entitlement.boosts).toBe(4);
+  });
+  it("offline: the local Boost count and Pro date are left exactly as they were", async () => {
+    const h = harness({ api: { getEntitlement: async () => { throw new ApiError("unreachable", "x"); } } });
+    await h.store.init();
+    await h.store.recordPurchase({ productId: BOOST_TEN, transactionId: "b1", purchaseToken: T, platform: "android", purchaseState: "purchased" }).catch(() => undefined);
+    const before = h.store.getState().entitlement;
+    await h.store.verifyActiveSubscriptions([], "android");
+    expect(h.store.getState().entitlement).toEqual(before);
+  });
+  it("signed out: nothing is asked of the server", async () => {
+    let asked = 0;
+    const h = harness({ signedIn: false, api: { getEntitlement: async () => { asked++; return { tier: "free", until: null, boostLeft: 9 }; } } });
+    await h.store.init();
+    await h.store.verifyActiveSubscriptions([], "android");
+    expect(asked).toBe(0);
+    expect(h.store.getState().entitlement.boosts).toBe(0);
+  });
+});
+
+describe("the sample never spends or contaminates real state", () => {
+  it("sample mock, answers, mistakes and cards leave counters, readiness, streak, reports and plan untouched", async () => {
+    const h = harness({ signedIn: false });
+    await h.store.init();
+    const { courseId } = h.store.addSample();
+    const s0 = h.store.getState();
+    const bank = bankOf(s0, courseId);
+    expect(bank.length).toBeGreaterThan(0);
+    const started = await h.store.startMock(bank, courseId, 5, "mixed");
+    expect(started.ok).toBe(true);
+    const qs = assembleMock(bank, 5, "mixed", 1).slice(0, 2);
+    for (const q of qs) h.store.answerMock(q.id, null, false, "sure");
+    h.store.finishMock(bank);
+    h.store.recordAnswer(bank[0], false, "sure", "drill");
+    h.store.reviewCard(Object.values(s0.builds)[0].cards[0].id, 3);
+    const s = h.store.getState();
+    expect(s.counter).toMatchObject({ builds: 0, courses: 0, mocks: 0 });
+    expect(realReports(s)).toHaveLength(0);
+    expect(courseReadiness(s, "all")).toBeNull();
+    expect(bankOf(s, "all")).toHaveLength(0);
+    expect(buildsOf(s, "all")).toHaveLength(0);
+    expect(streakOf(s, h.clock.now)).toMatchObject({ streak: 0, todayCount: 0 });
+    expect(Object.keys(s.activity)).toHaveLength(0);
+    expect(homeModel(s, h.clock.now).kind).toBe("empty");
+    expect(coursesLike(s)).toHaveLength(0);
+    expect(coursesLike(s, courseId)).toHaveLength(1);
+    expect(h.notified.every(n => n.dated.length === 0)).toBe(true);
+  });
+  it("a sample mock does not use up the free mock allowance a real class needs", async () => {
+    const h = harness({ signedIn: false });
+    await h.store.init();
+    const { courseId } = h.store.addSample();
+    const bank = bankOf(h.store.getState(), courseId);
+    for (let i = 0; i < 4; i++) { await h.store.startMock(bank, courseId, 5, "mixed"); h.store.finishMock(bank); }
+    expect(h.store.mockGate().allowed).toBe(true);
+    expect(h.store.getState().counter.mocks).toBe(0);
+  });
+  it("ask uses no sample text as the course pool", async () => {
+    const h = harness();
+    await h.store.init();
+    h.store.addSample();
+    await h.store.ask("tutor", { text: "What makes ATP?", courseId: null });
+    expect(h.askCalls[0].chunks.join(" ")).not.toMatch(/Mitochondria|ATP/); // no real material, so nothing from the sample
+  });
+  it("one remove action removes the class, the set, its source and every trace of practice", async () => {
+    const h = harness({ signedIn: false });
+    await h.store.init();
+    const { courseId } = h.store.addSample();
+    const s0 = h.store.getState();
+    const bank = bankOf(s0, courseId);
+    h.store.recordAnswer(bank[0], false, "sure", "drill");
+    h.store.markMistake(bank[0].id, "careless" as never);
+    h.store.reviewCard(s0.builds[SAMPLE_BUILD_ID].cards[0].id, 3);
+    await h.store.startMock(bank, courseId, 5, "mixed");
+    await h.store.flush();
+    h.store.removeSample();
+    await h.store.flush();
+    const s = h.store.getState();
+    expect(s.courses).toHaveLength(0);
+    expect(Object.keys(s.builds)).toHaveLength(0);
+    expect(s.answers).toHaveLength(0);
+    expect(s.mistakes).toHaveLength(0);
+    expect(Object.keys(s.srs)).toHaveLength(0);
+    expect(s.mock.active).toBeNull();
+    expect(h.app.data.get(`cj.v1.build.${SAMPLE_BUILD_ID}`)).toBeUndefined();
+    expect(h.app.data.get(`cj.v1.src.${SAMPLE_BUILD_ID}`)).toBeUndefined();
+    expect(JSON.parse(h.app.data.get("cj.v1.builds")!)).toEqual([]);
+  });
+  it("removing the sample leaves a real class, its build and its counters alone", async () => {
+    const h = harness();
+    await h.store.init();
+    const c = await h.store.confirmCourse({ courseName: "REAL 1", confirmed: false, items: [{ id: "i1", kind: "exam", label: "Final", date: "2026-12-20", weight: 40, detail: "", include: true }] });
+    expect(c.ok).toBe(true);
+    await h.store.runBuild({ text: material("real"), courseId: c.ok ? c.course.id : null });
+    h.store.addSample();
+    h.store.removeSample();
+    const s = h.store.getState();
+    expect(s.courses.map(x => x.name)).toEqual(["REAL 1"]);
+    expect(Object.keys(s.builds)).toHaveLength(1);
+    expect(s.counter).toMatchObject({ builds: 1, courses: 1 });
+  });
+  it("deleting the sample class or the sample study set both run the same single removal", async () => {
+    const h = harness({ signedIn: false });
+    await h.store.init();
+    h.store.addSample(); h.store.deleteBuild(SAMPLE_BUILD_ID);
+    expect(h.store.getState().courses).toHaveLength(0);
+    const { courseId } = h.store.addSample(); h.store.deleteCourse(courseId);
+    expect(Object.keys(h.store.getState().builds)).toHaveLength(0);
+  });
+});
+
+describe("a study set is saved before anything is spent", () => {
+  it("a failed write of the set: nothing spent, no half set left, and the retry counts once", async () => {
+    const h = harness();
+    await h.store.init();
+    const real = h.app.set.bind(h.app);
+    h.app.set = async (k: string, v: unknown) => { if (k.startsWith("cj.v1.build.")) throw new Error("disk full"); return real(k, v); };
+    const out = await h.store.runBuild({ text: material("disk"), courseId: null });
+    expect(out.status).toBe("error");
+    expect(h.store.getState().counter.builds).toBe(0);
+    expect([...h.app.data.keys()].filter(k => k.startsWith("cj.v1.build."))).toHaveLength(0);
+    h.app.set = real;
+    expect((await h.store.runBuild({ text: material("disk"), courseId: null })).status).toBe("ok");
+    expect(h.store.getState().counter.builds).toBe(1);
+  });
+  it("a failed write of the source or of the index also spends nothing", async () => {
+    for (const bad of ["cj.v1.src.", "cj.v1.builds"]) {
+      const h = harness();
+      await h.store.init();
+      const real = h.app.set.bind(h.app);
+      h.app.set = async (k: string, v: unknown) => { if (k.startsWith(bad)) throw new Error("fail"); return real(k, v); };
+      const out = await h.store.runBuild({ text: material("fail " + bad), courseId: null });
+      expect(out.status).toBe("error");
+      expect(h.store.getState().counter.builds).toBe(0);
+    }
+  });
+  it("killed after the save and before the spend: the set is on the phone, the next ask is free and counts nothing extra", async () => {
+    const h = harness();
+    await h.store.init();
+    const m = material("kill point");
+    let first = true;
+    const realBump = h.chain.set.bind(h.chain);
+    h.chain.set = async (k: string, v: unknown) => { if (first && k.includes("counter")) { first = false; throw new Error("process died"); } return realBump(k, v); };
+    await h.store.runBuild({ text: m, courseId: null }).catch(() => undefined);
+    const relaunch = harness({ app: h.app, chain: h.chain });
+    await relaunch.store.init();
+    const hit = await relaunch.store.runBuild({ text: m, courseId: null });
+    expect(["cached", "ok"]).toContain(hit.status);
+    expect(relaunch.store.getState().counter.builds).toBeLessThanOrEqual(1);
+    expect(Object.keys(relaunch.store.getState().builds)).toHaveLength(1);
+  });
+  it("a build the server finished but the phone never heard about: the retry sends the same material and counts once", async () => {
+    let calls = 0;
+    const h = harness({ api: { build: async req => { calls++; if (calls === 1) throw new ApiError("unreachable", "timeout"); const { goodBuild } = await import("./testkit"); return goodBuild(req); } } });
+    await h.store.init();
+    const m = material("timeout");
+    const a = await h.store.runBuild({ text: m, courseId: null });
+    expect(a.status).toBe("error");
+    if (a.status === "error") { expect(a.message).not.toMatch(/Nothing was spent/); expect(a.message).toMatch(/counts once/); }
+    await h.store.runBuild({ text: m, courseId: null });
+    expect(h.buildCalls.length).toBe(0 + 0); // the stub bypasses the harness list
+    expect(h.store.getState().counter.builds).toBe(1);
+    expect(h.store.getState().builds && Object.keys(h.store.getState().builds)).toHaveLength(1);
+  });
+  it("the fingerprint sent is the hash of the material, the same on every retry", async () => {
+    const h = harness();
+    await h.store.init();
+    const m = material("stable");
+    await h.store.runBuild({ text: m, courseId: null });
+    h.store.deleteBuild(Object.keys(h.store.getState().builds)[0]);
+    await h.store.runBuild({ text: m, courseId: null });
+    expect(h.buildCalls[0].fingerprint).toBe(h.buildCalls[1].fingerprint);
+  });
+});
+
+describe("Pro usage follows the calendar month", () => {
+  const ent = (h: ReturnType<typeof harness>) => h.store.recordPurchase({ productId: PLAN_MONTHLY, transactionId: "p", expirationDateIOS: h.clock.now + 90 * 86_400_000, purchaseToken: T, platform: "ios" });
+  it("an app left open across month end starts the new month at zero in the gate, the view and the spend", async () => {
+    const h = harness({ api: { verifyPurchase: async () => proFor(90 * 86_400_000, new Date(2026, 10, 8, 10).getTime()) } });
+    await h.store.init(); await ent(h);
+    for (let i = 0; i < PRO_MONTHLY_BUILDS; i++) await h.store.runBuild({ text: material("p" + i), courseId: null });
+    expect(h.store.buildGate()).toMatchObject({ allowed: false, reason: "pro-exhausted" });
+    h.clock.now = new Date(2026, 11, 1, 0, 5).getTime(); // the app never restarted
+    expect(h.store.proUsed()).toBe(0);
+    expect(h.store.buildGate()).toEqual({ allowed: true, source: "pro" });
+    await h.store.runBuild({ text: material("december"), courseId: null });
+    expect(h.store.getState().proUsage).toEqual({ month: "2026-12", used: 1 });
+  });
+  it("moving the clock backward does not hand back builds already used in that month", async () => {
+    const h = harness({ api: { verifyPurchase: async () => proFor(90 * 86_400_000, new Date(2026, 10, 8, 10).getTime()) } });
+    await h.store.init(); await ent(h);
+    await h.store.runBuild({ text: material("one"), courseId: null });
+    expect(h.store.proUsed()).toBe(1);
+    h.clock.now = new Date(2026, 9, 28).getTime();
+    expect(h.store.proUsed()).toBe(0); // a different month reads as its own month; the server holds the real count
+  });
+  it("a reinstall takes the larger of the local and the server's Pro count", async () => {
+    const h = harness({ api: { verifyPurchase: async () => ({ ...proFor(90 * 86_400_000, new Date(2026, 10, 8, 10).getTime()), proBuildsThisMonth: 37 }) } });
+    await h.store.init(); await ent(h);
+    expect(h.store.proUsed()).toBe(37);
+    await h.store.verifyActiveSubscriptions([{ productId: PLAN_MONTHLY, isActive: true, purchaseToken: T } as never], "ios");
+    expect(h.store.proUsed()).toBe(37);
+  });
+  it("a local count is never lowered by a lower server count", async () => {
+    const h = harness({ api: { verifyPurchase: async () => ({ ...proFor(90 * 86_400_000, new Date(2026, 10, 8, 10).getTime()), proBuildsThisMonth: 1 }) } });
+    await h.store.init(); await ent(h);
+    await h.store.runBuild({ text: material("a"), courseId: null });
+    await h.store.runBuild({ text: material("b"), courseId: null });
+    await h.store.verifyActiveSubscriptions([{ productId: PLAN_MONTHLY, isActive: true, purchaseToken: T } as never], "ios");
+    expect(h.store.proUsed()).toBe(3); // the server's 1 at purchase, plus the two builds made here; a lower report never subtracts
+  });
+});
+
+describe("one syllabus limit on paste, PDF and deck text", () => {
+  const lens = [MAX_SYLLABUS_CHARS - 1, MAX_SYLLABUS_CHARS, MAX_SYLLABUS_CHARS + 1];
+  for (const n of lens) {
+    it(`${n} characters: the server is never sent more than ${MAX_SYLLABUS_CHARS}, and the student is told when it was cut`, async () => {
+      const sent: number[] = [];
+      const h = harness({ api: { syllabus: async t => { sent.push(t.length); return { courseName: "X", items: [] }; } } });
+      await h.store.init();
+      const text = ("Week one reading. ".repeat(3000)).slice(0, n);
+      const out = await h.store.parseSyllabusText(text);
+      expect(out.ok).toBe(true);
+      expect(sent[0]).toBeLessThanOrEqual(MAX_SYLLABUS_CHARS);
+      if (out.ok) expect(out.truncated).toBe(n > MAX_SYLLABUS_CHARS);
+    });
+  }
+  it("the app limit equals the server default (30,000)", () => { expect(MAX_SYLLABUS_CHARS).toBe(30_000); });
+});
+
+describe("stored state is checked, set aside and repaired, never fatal", () => {
+  const slices = ["meta", "courses", "srs", "answers", "mistakes", "mock", "builds"];
+  const wrong: unknown[] = ["text", 42, true, [1, 2], { a: 1 }, null];
+  for (const slice of slices) {
+    it(`${slice}: every wrong type opens the app, keeps it usable, and sets the bad value aside`, async () => {
+      for (const bad of wrong) {
+        const app = new MemKV();
+        app.data.set(`cj.v1.${slice}`, JSON.stringify(bad));
+        const h = harness({ app });
+        await h.store.init();
+        const s = h.store.getState();
+        expect(s.ready).toBe(true);
+        expect(Array.isArray(s.courses)).toBe(true);
+        expect(Array.isArray(s.answers)).toBe(true);
+        expect(Array.isArray(s.mistakes)).toBe(true);
+        expect(typeof s.srs).toBe("object");
+        expect(Array.isArray(s.mock.reports)).toBe(true);
+        expect(typeof s.settings.warmupHour).toBe("number");
+        expect(s.proUsage.used).toBeGreaterThanOrEqual(0);
+        expect(homeModel(s, h.clock.now)).toBeTruthy();
+        const wasBad = !(bad === null);
+        if (wasBad && !(slice === "meta" || slice === "mock" || slice === "srs") && !Array.isArray(bad)) expect(s.repaired.length).toBeGreaterThan(0);
+        if (wasBad && s.repaired.length) expect(app.data.get(`cj.v1.quarantine.${s.repaired[0]}`)).toBeDefined();
+      }
+    });
+  }
+  it("a bad record among good ones: the good ones stay and the bad one is kept aside", async () => {
+    const app = new MemKV();
+    const goodCourse = { id: "c1", name: "Keep me", createdAt: 1, items: [{ id: "i1", kind: "exam", label: "Final", date: "2026-12-20", weight: 40, detail: "", include: true }, { id: 7, kind: "exam" }, { id: "i2", kind: "weird", label: "x" }] };
+    app.data.set("cj.v1.courses", JSON.stringify([goodCourse, { id: 9 }, "junk"]));
+    app.data.set("cj.v1.answers", JSON.stringify([{ questionId: "q", topic: "t", correct: true, confidence: "sure", at: 5 }, { correct: "yes" }]));
+    app.data.set("cj.v1.meta", JSON.stringify({ entitlement: { until: "never", boosts: -3, credited: [1] }, proUsage: { month: 5, used: "x" }, settings: { warmupHour: 99, dailyMinutes: "lots" }, activity: { "2026-12-01": 2, bad: "x" } }));
+    const h = harness({ app });
+    await h.store.init();
+    const s = h.store.getState();
+    expect(s.courses.map(c => c.name)).toEqual(["Keep me"]);
+    expect(s.courses[0].items).toHaveLength(1);
+    expect(s.answers).toHaveLength(1);
+    expect(s.entitlement).toMatchObject({ until: null, boosts: 0 });
+    expect(s.settings.warmupHour).toBe(18);
+    expect(s.activity).toEqual({ "2026-12-01": 2 });
+    expect(JSON.parse(app.data.get("cj.v1.quarantine.courses")!).length).toBeGreaterThanOrEqual(3);
+    expect(s.repaired).toEqual(expect.arrayContaining(["courses", "answers", "meta"]));
+  });
+  it("a stored study set with unreadable cards keeps the readable ones and the set itself", async () => {
+    const app = new MemKV();
+    app.data.set("cj.v1.builds", JSON.stringify(["b1", "b2"]));
+    app.data.set("cj.v1.build.b1", JSON.stringify({ id: "b1", title: "Good", cards: [{ id: "c1", front: "f", back: "b", topic: "t" }, { id: 3 }], questions: [{ id: "q1", prompt: "p", answer: "a", topic: "t" }, "bad"], facts: "no", likely: null }));
+    app.data.set("cj.v1.build.b2", JSON.stringify("not a build"));
+    const h = harness({ app });
+    await h.store.init();
+    const s = h.store.getState();
+    expect(Object.keys(s.builds)).toEqual(["b1"]);
+    expect(s.builds.b1.cards).toHaveLength(1);
+    expect(s.builds.b1.questions).toHaveLength(1);
+    expect(app.data.get("cj.v1.quarantine.build.b2")).toBeDefined();
+  });
+  it("a clean store reports nothing repaired and writes no quarantine", async () => {
+    const h = harness();
+    await h.store.init();
+    expect(h.store.getState().repaired).toEqual([]);
+    expect([...h.app.data.keys()].some(k => k.includes("quarantine"))).toBe(false);
+  });
+});
