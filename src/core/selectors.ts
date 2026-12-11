@@ -37,6 +37,18 @@ export function courseReadiness(s: AppState, courseId: string | null | "all"): n
   return a.length ? readiness(a) : null;
 }
 
+/**
+ * How much of the question bank the readiness number rests on. Readiness is computed from the questions answered so far,
+ * so a high number on 3 of 40 questions is shown as exactly that, never as readiness for the whole exam.
+ */
+export function readinessCoverage(s: AppState, courseId: string | null | "all"): { answered: number; total: number } {
+  const bank = bankOf(s, courseId);
+  const ids = new Set(bank.map(q => q.id));
+  const answered = latestAnswers(answersOf(s, courseId)).filter(a => ids.has(a.questionId)).length;
+  return { answered, total: bank.length };
+}
+export const coverageText = (c: { answered: number; total: number }) => `from ${c.answered} of ${c.total} question${c.total === 1 ? "" : "s"} answered so far`;
+
 export function weakFor(s: AppState, courseId: string | null | "all"): string[] {
   const bank = bankOf(s, courseId);
   const shaky = new Set<string>();

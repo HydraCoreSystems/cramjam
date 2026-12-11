@@ -7,7 +7,7 @@ import { DraftEditor } from "../../components/DraftEditor";
 import { Badge, Body, Btn, Empty, H1, Kicker, Label, Note, Ring, Row, Screen } from "../../components/ui";
 import { countdownLabel, formatDay, parseItemDate, topicDate } from "../../core/dates";
 import { gradeMath, upcomingItems } from "../../core/plan";
-import { buildsOf, courseReadiness, dueInfo } from "../../core/selectors";
+import { buildsOf, courseReadiness, coverageText, dueInfo, readinessCoverage } from "../../core/selectors";
 import { SkeletonItem, isTestKind } from "../../core/syllabus";
 import { useApp } from "../../state/AppProvider";
 import { C } from "../../theme";
@@ -58,7 +58,7 @@ export default function CoursePage() {
       <Row gap={16}>
         <Ring value={ready} />
         <View style={{ flex: 1 }}>
-          <Body color={C.white}>{ready == null ? "Readiness starts after your first practice answer." : `Readiness ${ready}, from the answers you've given.`}</Body>
+          <Body color={C.white}>{ready == null ? "Readiness starts after your first practice answer." : `Readiness ${ready}, ${coverageText(readinessCoverage(state, course.id))}.`}</Body>
           <Body>{info.dueCards + info.newCards} cards · {info.openMistakes} missed questions</Body>
         </View>
       </Row>

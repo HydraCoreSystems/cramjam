@@ -22,7 +22,25 @@ const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) : s);
 
 /** Takes the first lines of a stack and drops anything that looks like a file path from the device or a long id. */
 export function cleanStack(stack: string): string {
-  return clip(stack.split("\n").slice(0, 12).map(l => l.replace(/\(?(file|content):\/\/[^)\s]*\)?/g, "(app)").trim()).join("\n"), 2000);
+  return clip(stack.split("\n").slice(0, 12).map(l => l.replace(/\(?(file|content):\/\/[^)\s]*\)?/g, "(app)").replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, "(email)").trim()).join("\n"), 2000);
+}
+
+/**
+ * A crash message can quote the data that broke it: a bit of a note, a name, an email. Paths, emails, long numbers,
+ * quoted text and JSON fragments are removed, and what is left is cut short. The kind of error stays readable.
+ */
+export function scrubMessage(message: string): string {
+  return clip(
+    message
+      .replace(/(file|content|https?):\/\/[^\s)]*/g, "(link)")
+      .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, "(email)")
+      .replace(/"[^"]{12,}"|'[^']{12,}'|`[^`]{12,}`/g, "(text)")
+      .replace(/[{\[][^}\]]{12,}[}\]]/g, "(data)")
+      .replace(/\d{6,}/g, "(number)")
+      .replace(/\s+/g, " ")
+      .trim(),
+    160,
+  );
 }
 
 export class Telemetry {
@@ -45,7 +63,7 @@ export class Telemetry {
   crash(error: unknown, fatal: boolean): void {
     const err = error as { message?: unknown; stack?: unknown } | null;
     this.crashes.push({
-      message: clip(String(err?.message ?? error ?? "unknown"), 300),
+      message: scrubMessage(String(err?.message ?? error ?? "unknown")),
       stack: cleanStack(String(err?.stack ?? "")),
       fatal, version: this.env.version, platform: this.env.platform, day: this.env.day(),
     });

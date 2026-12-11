@@ -202,7 +202,37 @@ export function checkAnswer(q: Question, response: string | { left: string; righ
     return q.pairs.length === response.length && q.pairs.every(p => response.some(r => r.left === p.left && r.right === p.right));
   }
   if (typeof response !== "string") return false;
-  return normalizeText(response) === normalizeText(q.answer);
+  if (normalizeText(response) === normalizeText(q.answer)) return true;
+  return sameNumber(response, q.answer);
+}
+
+interface Quantity { value: number; percent: boolean; unit: string }
+
+/**
+ * Reads "1,200", "0.5", "1/2", "50%", "3 mol" and "1.0e3 g" as a quantity. Null when the whole answer is not one number
+ * with an optional unit, so words and dates are never read as numbers.
+ */
+export function readQuantity(raw: string): Quantity | null {
+  const t = raw.trim().toLowerCase().replace(/\u2212/g, "-").replace(/(?<=\d),(?=\d{3}(\D|$))/g, "");
+  const m = /^([-+]?\d*\.?\d+(?:e[-+]?\d+)?)(?:\s*\/\s*(\d*\.?\d+))?\s*(%)?\s*([a-z\u00b5\u00b0\u00b2\u00b3/ ]*)$/.exec(t);
+  if (!m) return null;
+  let value = Number(m[1]);
+  if (m[2] !== undefined) { const d = Number(m[2]); if (!d) return null; value /= d; }
+  if (!Number.isFinite(value)) return null;
+  return { value, percent: !!m[3], unit: (m[4] ?? "").replace(/\s+/g, " ").trim() };
+}
+
+const close = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+
+/** Equal numbers in different forms: 0.5, 1/2, 50% and 50 percent forms. Different units never match; a missing unit does. */
+export function sameNumber(a: string, b: string): boolean {
+  const x = readQuantity(a); const y = readQuantity(b);
+  if (!x || !y) return false;
+  if (x.unit && y.unit && x.unit !== y.unit) return false;
+  if (close(x.value, y.value)) return true;
+  // 50% is 0.5 as a fraction of one, but "50%" and "50" are the same number written with and without the sign.
+  if (x.percent !== y.percent) return x.percent ? close(x.value / 100, y.value) : close(y.value / 100, x.value);
+  return false;
 }
 
 // Mock exam ------------------------------------------------------------------

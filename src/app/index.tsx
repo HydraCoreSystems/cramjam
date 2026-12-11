@@ -7,7 +7,7 @@ import { openPaywall } from "../components/Paywall";
 import { Badge, Body, Btn, Empty, Kicker, Label, Note, Ring, Screen, Spinner, Sticker } from "../components/ui";
 import { countdownLabel, formatDay, formatTime } from "../core/dates";
 import { finalsBlocks, gradeMath } from "../core/plan";
-import { allowanceView, dueInfo, homeModel, courseReadiness, realCourses, showTour, streakOf, weakFor } from "../core/selectors";
+import { allowanceView, dueInfo, homeModel, courseReadiness, readinessCoverage, coverageText, realCourses, showTour, streakOf, weakFor } from "../core/selectors";
 import { pickDeckText } from "../services/intake";
 import { useApp } from "../state/AppProvider";
 import { C } from "../theme";
@@ -138,7 +138,7 @@ export default function Home() {
             </View>
             <Ring value={ready} />
           </View>
-          {ready == null ? <Body>Readiness starts after you answer your first practice question.</Body> : null}
+          {ready == null ? <Body>Readiness starts after you answer your first practice question.</Body> : <Body>{`Readiness ${ready}, ${coverageText(readinessCoverage(state, next?.courseId ?? "all"))}.`}</Body>}
           {mainAction ? <Btn label={mainAction.label} onPress={mainAction.go} /> : null}
         </Card>
       ) : (
@@ -186,7 +186,7 @@ export default function Home() {
           {state.courses.map(c => (
             <Pressable key={c.id} style={s.course} onPress={() => router.push({ pathname: "/courses/[id]", params: { id: c.id } })} accessibilityRole="button">
               <Text style={s.courseName}>{c.name}</Text>
-              <Text style={s.miniSub}>{courseReadiness(state, c.id) == null ? "READINESS NOT STARTED" : `READINESS ${courseReadiness(state, c.id)}`}</Text>
+              <Text style={s.miniSub}>{courseReadiness(state, c.id) == null ? "READINESS NOT STARTED" : `READINESS ${courseReadiness(state, c.id)} · ${readinessCoverage(state, c.id).answered}/${readinessCoverage(state, c.id).total} ANSWERED`}</Text>
             </Pressable>
           ))}
         </>

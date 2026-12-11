@@ -24,9 +24,14 @@ MANIFEST="$(bt dump manifest --bundle "$AAB")"
 printf '%s\n' "$MANIFEST" | grep -o 'android\.permission\.[A-Za-z_.]*' | sort -u
 # The microphone is now part of the app (lecture recording), so RECORD_AUDIO must be present. Nothing else may be added
 # beyond the set every earlier build carried.
-ALLOWED="ACCESS_NETWORK_STATE BIND_JOB_SERVICE CAMERA DUMP INTERNET POST_NOTIFICATIONS READ_APP_BADGE READ_EXTERNAL_STORAGE RECEIVE_BOOT_COMPLETED RECORD_AUDIO USE_BIOMETRIC USE_FINGERPRINT VIBRATE WAKE_LOCK WRITE_EXTERNAL_STORAGE"
+# Why each one stays: INTERNET and ACCESS_NETWORK_STATE reach the server; CAMERA photographs notes; RECORD_AUDIO records a
+# lecture; POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED, VIBRATE and BIND_JOB_SERVICE belong to study reminders (reminders are
+# rescheduled after a restart); WAKE_LOCK keeps a recording going with the screen off; READ_EXTERNAL_STORAGE is asked for by
+# the photo picker's library permission call on older Android. Biometric, fingerprint, legacy write storage, launcher
+# badge and DUMP were removed in versionCode 10 and now fail the check if they come back.
+ALLOWED="ACCESS_NETWORK_STATE BIND_JOB_SERVICE CAMERA INTERNET POST_NOTIFICATIONS READ_EXTERNAL_STORAGE RECEIVE_BOOT_COMPLETED RECORD_AUDIO VIBRATE WAKE_LOCK"
 if grep -q "android.permission.RECORD_AUDIO" <<< "$MANIFEST"; then echo "microphone:  RECORD_AUDIO present"; else echo "FAIL: RECORD_AUDIO is missing (lecture recording needs it)"; FAIL=1; fi
-for BAD in SYSTEM_ALERT_WINDOW MODIFY_AUDIO_SETTINGS FOREGROUND_SERVICE; do
+for BAD in SYSTEM_ALERT_WINDOW MODIFY_AUDIO_SETTINGS FOREGROUND_SERVICE USE_BIOMETRIC USE_FINGERPRINT WRITE_EXTERNAL_STORAGE READ_APP_BADGE DUMP; do
   if grep -q "android.permission.$BAD" <<< "$MANIFEST"; then echo "FAIL: $BAD is present"; FAIL=1; fi
 done
 PERMS="$(printf '%s\n' "$MANIFEST" | grep -o 'android\.permission\.[A-Za-z_]*' | sed 's/android\.permission\.//' | sort -u)"
@@ -61,6 +66,11 @@ if [ -z "$JS" ]; then echo "FAIL: no JS bundle in base/assets"; FAIL=1; else
   for SKU in com.gatheringmoss.cramjam.monthly com.gatheringmoss.cramjam.annual com.gatheringmoss.cramjam.boost10; do
     if grep -aqF "$SKU" "$TMP/js.bin"; then echo "product id:  $SKU present"; else echo "FAIL: product id $SKU is not in the bundle"; FAIL=1; fi
   done
+  # Prices come from the store only. No price may be typed into the app.
+  for PRICE in '$4.99' '$29.99' '$1.99' '4.99/' '29.99/'; do
+    if grep -aqF "$PRICE" "$TMP/js.bin"; then echo "FAIL: a hard coded price ($PRICE) is in the bundle"; FAIL=1; fi
+  done
+  echo "prices:      no hard coded price strings found"
   if grep -aqF "/v1/entitlement" "$TMP/js.bin"; then echo "receipt check: /v1/entitlement call is in the bundle"; else echo "FAIL: receipt check call is not in the bundle"; FAIL=1; fi
   rm -rf "$TMP"
 fi

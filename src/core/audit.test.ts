@@ -371,3 +371,66 @@ describe("the error boundary repair path", () => {
     expect(Object.keys(h.store.getState().builds)).toEqual(["b1"]);
   });
 });
+
+import { mergeCounters } from "./counter";
+describe("month rules for the free counter", () => {
+  it("a copy with no month yields to a dated copy, both ways round", () => {
+    const old = { month: "", builds: 4, courses: 2, mocks: 2 };
+    const dated = { month: "2026-12", builds: 1, courses: 0, mocks: 0 };
+    expect(mergeCounters(old, dated)).toEqual(dated);
+    expect(mergeCounters(dated, old)).toEqual(dated);
+  });
+  it("two dated copies in one month take the larger, and different months take the newer", () => {
+    expect(mergeCounters({ month: "2026-12", builds: 1, courses: 2, mocks: 0 }, { month: "2026-12", builds: 3, courses: 0, mocks: 1 })).toEqual({ month: "2026-12", builds: 3, courses: 2, mocks: 1 });
+    expect(mergeCounters({ month: "2026-11", builds: 5, courses: 2, mocks: 2 }, { month: "2026-12", builds: 0, courses: 0, mocks: 0 })).toEqual({ month: "2026-12", builds: 0, courses: 0, mocks: 0 });
+  });
+  it("two copies with no month take the larger per field, as before", () => {
+    expect(mergeCounters({ month: "", builds: 3, courses: 0, mocks: 1 }, { month: "", builds: 1, courses: 1, mocks: 0 })).toEqual({ month: "", builds: 3, courses: 1, mocks: 1 });
+  });
+  it("a failed copy write: the other copy still holds the count (clock forward, then back never refunds)", async () => {
+    const h = harness();
+    await h.store.init();
+    await h.store.runBuild({ text: material("one"), courseId: null });
+    h.clock.now = new Date(2026, 10, 1).getTime(); // the phone clock moved back a week
+    expect(h.store.getState().counter.builds).toBe(1);
+    expect(h.store.buildGate().allowed).toBe(true);
+    for (let i = 0; i < 4; i++) await h.store.runBuild({ text: material("more" + i), courseId: null });
+    h.clock.now = new Date(2026, 9, 15).getTime();
+    expect(h.store.buildGate().allowed).toBe(false); // the stored month stays; going back never hands out a fresh allowance
+  });
+});
+
+import { checkAnswer, sameNumber } from "./study";
+describe("grading accepts the same number written another way", () => {
+  const q = (answer: string) => ({ id: "q", topic: "t", prompt: "p", answer, kind: "fill" as const });
+  it("equivalent forms", () => {
+    expect(checkAnswer(q("0.5"), "1/2")).toBe(true);
+    expect(checkAnswer(q("50%"), "0.5")).toBe(true);
+    expect(checkAnswer(q("1200"), "1,200")).toBe(true);
+    expect(checkAnswer(q("2.0"), "2")).toBe(true);
+    expect(checkAnswer(q("3 mol"), "3")).toBe(true);
+    expect(checkAnswer(q("3 mol"), "3 mol")).toBe(true);
+    expect(checkAnswer(q("1.0e3"), "1000")).toBe(true);
+  });
+  it("different numbers, different units and words are still wrong", () => {
+    expect(checkAnswer(q("5 kg"), "5 g")).toBe(false);
+    expect(checkAnswer(q("0.5"), "0.6")).toBe(false);
+    expect(checkAnswer(q("1/3"), "0.33")).toBe(false);
+    expect(checkAnswer(q("mitochondria"), "nucleus")).toBe(false);
+    expect(sameNumber("2026-12-10", "2026")).toBe(false);
+    expect(sameNumber("1/0", "5")).toBe(false);
+  });
+});
+
+import { scrubMessage } from "./telemetry";
+describe("crash messages are scrubbed as well as stacks", () => {
+  it("removes quoted student text, emails, paths and long numbers", () => {
+    const m = scrubMessage('Unexpected token in JSON at "Mitochondria make ATP and my notes for sam@school.edu" file:///data/user/0/app/x.js 123456789012 {"front":"secret card text here"}');
+    expect(m).not.toMatch(/Mitochondria|sam@|file:|123456|secret/);
+    expect(m).toMatch(/Unexpected token/);
+  });
+  it("keeps a short plain message and cuts a long one", () => {
+    expect(scrubMessage("Cannot read property of undefined")).toBe("Cannot read property of undefined");
+    expect(scrubMessage("x".repeat(500)).length).toBeLessThanOrEqual(160);
+  });
+});

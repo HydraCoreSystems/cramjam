@@ -55,7 +55,7 @@ describe("telemetry", () => {
     const e = new Error("x".repeat(500)); e.stack = "Error: boom\n at f (file:///data/user/0/app/index.bundle:1:2)";
     t.crash(e, true);
     await t.flush();
-    expect(sent[0].crashes[0].message.length).toBe(300);
+    expect(sent[0].crashes[0].message.length).toBe(160);
     expect(sent[0].crashes[0].stack).not.toContain("file://");
     expect(cleanStack("a\n".repeat(40)).split("\n").length).toBeLessThanOrEqual(12);
   });
