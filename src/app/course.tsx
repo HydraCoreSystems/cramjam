@@ -7,7 +7,7 @@ import { openPaywall } from "../components/Paywall";
 import { SignIn } from "../components/SignIn";
 import { Body, Btn, Field, H1, Kicker, Label, Note, Screen } from "../components/ui";
 import { FREE_COURSES, counterNow } from "../core/counter";
-import { SyllabusDraft, draftProblems, parseSyllabus, syllabusTextLocked } from "../core/syllabus";
+import { SyllabusDraft, draftProblems, draftWarnings, parseSyllabus, syllabusTextLocked } from "../core/syllabus";
 import { fromFile, fromPhoto } from "../services/intake";
 import { useApp } from "../state/AppProvider";
 import { C } from "../theme";
@@ -17,7 +17,7 @@ type Phase = "input" | "parsing" | "review";
 
 /** Syllabus First. Pick or paste, read, confirm every item, then the course exists. Never uses a Study Build. */
 export default function Course() {
-  const { store, state } = useApp();
+  const { store, state, now } = useApp();
   const [phase, setPhase] = useState<Phase>("input");
   const [text, setText] = useState("");
   const [source, setSource] = useState("");
@@ -31,7 +31,8 @@ export default function Course() {
   const pending = useRef<null | (() => Promise<Awaited<ReturnType<typeof fromFile>>>)>(null);
   const free = !store.isPro();
   /** This month's free courses are used up. The count starts over when a new month begins. */
-  const hasCourse = counterNow(state.counter, Date.now()).courses >= FREE_COURSES;
+  const warnings = draft ? draftWarnings(draft, now, text) : [];
+  const hasCourse = counterNow(state.counter, now).courses >= FREE_COURSES;
 
   const take = async (r: Awaited<ReturnType<typeof fromFile>>) => {
     if (!r.ok) {
@@ -88,6 +89,7 @@ export default function Course() {
         {notice ? <Note tone="info">{notice}</Note> : null}
         <Field label="COURSE NAME" value={draft.courseName} onChangeText={t => setDraft({ ...draft, courseName: t })} placeholder="BIO 201 Cell Biology" />
         <DraftEditor items={draft.items} onChange={items => setDraft({ ...draft, items })} newId={() => Crypto.randomUUID()} />
+        {warnings.length ? <Note tone="warn" title="CHECK THESE">{warnings.map(x => x.message).join("\n")}</Note> : null}
         {problems.length ? <Note tone="bad" title="FIX THESE FIRST">{problems.join("\n")}</Note> : null}
         {hasCourse && free ? <Note tone="warn">Free includes two courses a month, and you have used them this month. You can finish reading this syllabus now, but saving another course needs Finale Pro, or you can wait for next month.</Note> : null}
         <Btn label="SAVE THIS COURSE" onPress={save} busy={saving} />

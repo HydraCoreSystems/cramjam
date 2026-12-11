@@ -21,3 +21,13 @@ Crash messages are scrubbed as well as stacks.
 
 ## Not done in this build
 Grade 2: plan totals equal to chosen minutes, syllabus sanity checks, build quality gate, privacy text and links (desk), offer truth from store data, full backup export and import, reducing repeat inflation, mock bank limit display. Grade 3: Daily Five with no questions, hide one card or question, paging of heavy history, far reminder horizon, BEST VALUE question for the desk.
+
+## Desk takeover work (versionCode 11)
+
+The first workflow run for versionCode 10 failed at Verify the AAB because the verifier searched the whole manifest text for DUMP. The only DUMP in the manifest is the permission guarding the profile installer receiver, which is not a request. The verifier now reads requested uses-permission entries only and prints every DUMP line once. DUMP stays on the rejected list. Nothing was allowlisted.
+
+Changes since the first report: desk takeover patches applied to both repos; backup export and import wired in Settings (adds only, checksum checked first, never restores allowances, purchases or sign in); remove one card and remove one question with confirm; paywall reads trial length and limits from store and server data and BEST VALUE is gone; mock bank and history paging stated honestly; reminder horizon explained; plan totals equal chosen minutes.
+
+README defects: (1) app set identity now includes text, class and exam date, with sets made before the change still found for their class; fixed with tests. (2) server Pro ceiling counted free and boost builds; fixed with a test. (3) account deletion keeps purchase ownership on purpose, so a deleted account's Boost token cannot be credited twice; a test locks it and the privacy text must say so. (4) the allowance view read last month's Pro count; fixed with a test.
+
+Not proved from this session: live generations against the quality floor (3 cards and 3 questions, 1 and 1 for short material, an engineering choice); the production server; iOS trial length from App Store data; store pages for privacy, support and Android terms (no URL was invented); the missing DECLARATIONS_VS_CODE.md.

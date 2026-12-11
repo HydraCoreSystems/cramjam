@@ -9,6 +9,7 @@ import { dayKey, monthKey } from "./dates";
 import { Entitlement, NO_ENTITLEMENT, ActiveSubLike, PurchaseLike, PurchaseOutcome, PRO_MONTHLY_BUILDS, PRODUCT_SKUS, applyActiveSubscriptions, applyPurchase, isPro, spendBoost } from "./entitlement";
 import { DailyNotification, PlannedNotification, planDailyNotifications, planDatedNotifications } from "./notifPlan";
 import { upcomingTests } from "./plan";
+import { BackupError, exportBackup, readBackup } from "./backup";
 import { checkAnswers, checkBuild, checkCourses, checkIndex, checkMeta, checkMistakes, checkMock, checkSrs, type Checked } from "./repair";
 import { MAX_BUILD_CHARS, MAX_SYLLABUS_CHARS, MIN_BUILD_CHARS, capText } from "./limits";
 import { chunkText, topChunks } from "./retrieve";
@@ -76,6 +77,8 @@ export interface AppState {
   repaired: string[];
   /** Whether the server lets free accounts read recordings. Null until the server has said. */
   freeAudio: boolean | null;
+  /** Monthly server ceilings as the server itself last reported them. Null until it has. */
+  serverLimits: ServerEntitlement["limits"] | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = { warmupEnabled: true, warmupHour: 18, dailyMinutes: 60, tourSeen: false };
@@ -98,6 +101,7 @@ export const initialState = (now: number): AppState => ({
   saveFailed: false,
   repaired: [],
   freeAudio: null,
+  serverLimits: null,
 });
 
 const K = {
@@ -413,9 +417,15 @@ export class AppStore {
       return { status: "invalid", message: "Add a little more material first. A page of notes or more works best." };
     }
     const hash = await this.d.sha256(fingerprint(capped.text));
-    const id = hash.slice(0, 12);
+    // A set is identified by the material, the class it belongs to and that class's next exam date, so the same notes
+    // for another class or a changed exam date make their own set. Sets made before this (identified by the text alone)
+    // are still found for the class they were made for, so nobody pays twice for a set they already have.
+    const klass = this.s.courses.find(c => c.id === input.courseId) ?? null;
+    const examDate = this.nextExamDate(klass?.id ?? null);
+    const id = (await this.d.sha256(`${fingerprint(capped.text)}\n${klass?.name ?? ""}\n${examDate ?? ""}`)).slice(0, 12);
     // 1. Identical material is free and instant, on any tier, signed in or not.
-    const hit = this.s.builds[id];
+    const legacy = this.s.builds[hash.slice(0, 12)];
+    const hit = this.s.builds[id] ?? (legacy && legacy.courseId === (klass?.id ?? null) ? legacy : undefined);
     if (hit) return { status: "cached", build: hit };
     // 2. The gate.
     const g = this.buildGate();
@@ -426,10 +436,10 @@ export class AppStore {
 
     this.building = true;
     try {
-      const course = this.s.courses.find(c => c.id === input.courseId) ?? null;
+      const course = klass;
       let raw: unknown;
       try {
-        raw = await this.d.api.build({ fingerprint: hash, text: capped.text, courseName: course?.name ?? "", examDate: this.nextExamDate(course?.id ?? null), source: g.source });
+        raw = await this.d.api.build({ fingerprint: hash, text: capped.text, courseName: course?.name ?? "", examDate, source: g.source });
       } catch (e) {
         if (e instanceof ApiError && e.kind === "limit") { this.d.track?.("paywall_shown", "server-limit"); return { status: "paywall", reason: "server-limit" }; }
         this.d.track?.("build_failed", e instanceof ApiError ? e.kind : "error");
@@ -437,7 +447,7 @@ export class AppStore {
       }
       let build: FullBuild;
       try {
-        build = normalizeBuild(raw, { id, hash, courseId: course?.id ?? null, courseName: course?.name ?? "", now: this.d.now(), origin: "generated" });
+        build = normalizeBuild(raw, { id, hash, courseId: course?.id ?? null, courseName: course?.name ?? "", now: this.d.now(), origin: "generated", sourceText: /^topic:/i.test(capped.text) ? undefined : capped.text });
       } catch (e) {
         return { status: "error", message: e instanceof BuildResponseError ? `${e.message} Nothing was taken from this phone. Trying again counts once at most.` : describeApiError(new ApiError("bad-response", ""), "build") };
       }
@@ -604,6 +614,59 @@ export class AppStore {
     this.commit({ mistakes: addMistake(this.s.mistakes, questionId, reason, this.d.now()) }, ["mistakes"]);
   }
 
+  /** A backup file of everything made on this phone. Never allowances, purchases or sign in. */
+  async exportBackupFile(includeSources: boolean): Promise<string> {
+    const sources: Record<string, string> = {};
+    if (includeSources) for (const id of Object.keys(this.s.builds)) { const t = await this.d.kv.get<string>(K.src(id), ""); if (t) sources[id] = t; }
+    return exportBackup(this.s, sources, includeSources, this.d.now(), this.d.sha256);
+  }
+
+  /**
+   * Adds a backup's contents to what is here. Nothing already on the phone is replaced or removed, and no allowance,
+   * purchase or sign in is touched. The file is fully checked first, so a damaged file changes nothing at all.
+   */
+  async importBackupFile(text: string): Promise<{ ok: true; added: { courses: number; builds: number } } | { ok: false; message: string }> {
+    let p;
+    try { p = await readBackup(text, this.d.sha256); } catch (e) { return { ok: false, message: e instanceof BackupError ? e.message : "That file could not be read, so nothing was imported." }; }
+    const haveC = new Set(this.s.courses.map(c => c.id));
+    const courses = p.courses.filter(c => !haveC.has(c.id));
+    const newBuilds = p.builds.filter(b => !this.s.builds[b.id]);
+    const builds = { ...this.s.builds }; for (const b of newBuilds) builds[b.id] = b;
+    const keyOf = (a: { questionId: string; at: number }) => `${a.questionId}:${a.at}`;
+    const haveA = new Set(this.s.answers.map(keyOf));
+    const haveM = new Set(this.s.mistakes.map(m => `${m.questionId}:${m.missedAt}`));
+    const haveR = new Set(this.s.mock.reports.map(r => r.id));
+    const newIds = new Set(newBuilds.flatMap(b => [...b.cards.map(c => c.id)]));
+    const srs = { ...this.s.srs }; for (const [k, v] of Object.entries(p.srs)) if (!srs[k] && newIds.has(k)) srs[k] = v;
+    for (const b of newBuilds) { const src = p.sources[b.id]; if (src) await this.d.kv.set(K.src(b.id), src).catch(() => this.markSaveFailed()); }
+    this.commit({
+      courses: [...this.s.courses, ...courses], builds, srs,
+      answers: [...this.s.answers, ...p.answers.filter(a => !haveA.has(keyOf(a)))],
+      mistakes: [...this.s.mistakes, ...p.mistakes.filter(m => !haveM.has(`${m.questionId}:${m.missedAt}`))],
+      mock: { active: this.s.mock.active, reports: [...this.s.mock.reports, ...p.mock.reports.filter(r => !haveR.has(r.id))] },
+    }, ["courses", "builds", "srs", "answers", "mistakes", "mock"], newBuilds.map(b => b.id));
+    await this.flush();
+    void this.syncNotifications();
+    return { ok: true, added: { courses: courses.length, builds: newBuilds.length } };
+  }
+
+  /** Removes one bad generated card. Its review state goes with it; nothing else moves. */
+  deleteCard(cardId: string): boolean {
+    const b = Object.values(this.s.builds).find(x => x.cards.some(c => c.id === cardId));
+    if (!b) return false;
+    const srs = { ...this.s.srs }; delete srs[cardId];
+    this.commit({ builds: { ...this.s.builds, [b.id]: { ...b, cards: b.cards.filter(c => c.id !== cardId) } }, srs }, ["builds", "srs"], [b.id]);
+    return true;
+  }
+  /** Removes one bad generated question and its mistakes. Past answers stay as history. */
+  deleteQuestion(questionId: string): boolean {
+    const b = Object.values(this.s.builds).find(x => x.questions.some(q => q.id === questionId));
+    if (!b || this.s.mock.active?.questionIds.includes(questionId)) return false;
+    this.commit({ builds: { ...this.s.builds, [b.id]: { ...b, questions: b.questions.filter(q => q.id !== questionId) } }, mistakes: this.s.mistakes.filter(m => m.questionId !== questionId) }, ["builds", "mistakes"], [b.id]);
+    void this.syncNotifications();
+    return true;
+  }
+
   // Mock exam -----------------------------------------------------------------
 
   async startMock(bank: Question[], courseId: string | null, length: number, difficulty: MockDifficulty): Promise<{ ok: true; session: MockSession } | { ok: false; reason: "paywall" | "empty" }> {
@@ -613,7 +676,8 @@ export class AppStore {
     const sample = this.isSampleScope(courseId, bank);
     if (!sample && !this.mockGate().allowed) return { ok: false, reason: "paywall" };
     const now = this.d.now();
-    const qs = assembleMock(bank, length, difficulty, now);
+    const recent = this.s.answers.filter(a => a.mode === "mock").slice(-60).map(a => a.questionId);
+    const qs = assembleMock(bank, length, difficulty, now, recent);
     const session: MockSession = { id: this.d.newId(), courseId, questionIds: qs.map(q => q.id), startedAt: now, limitSec: qs.length * SECONDS_PER_QUESTION[difficulty], difficulty, results: {} };
     // The free mock is counted when it starts, so a free student cannot restart it for another go.
     // A Pro student's mock is never counted against the free allowance.
@@ -735,6 +799,7 @@ export class AppStore {
     // A reinstall forgets this month's Pro count; the server kept it. Take the larger of the two, never less.
     if (v.tier === "pro" && v.proBuildsThisMonth != null && v.proBuildsThisMonth > this.proUsed()) patch.proUsage = { month: monthKey(this.d.now()), used: v.proBuildsThisMonth };
     if (v.freeAudio != null && v.freeAudio !== this.s.freeAudio) patch.freeAudio = v.freeAudio;
+    if (v.limits) patch.serverLimits = v.limits;
     if (Object.keys(patch).length) this.commit(patch, ["meta"]);
   }
 
@@ -761,7 +826,7 @@ export class AppStore {
       const now = this.d.now();
       const real = this.s.courses.filter(c => !c.sample);
       const dated = planDatedNotifications(real, now);
-      const daily = planDailyNotifications({ warmupEnabled: this.s.settings.warmupEnabled, warmupHour: this.s.settings.warmupHour, hasUpcomingTest: upcomingTests(real, now).length > 0 });
+      const daily = planDailyNotifications({ warmupEnabled: this.s.settings.warmupEnabled, warmupHour: this.s.settings.warmupHour, hasUpcomingTest: upcomingTests(real, now).length > 0, hasQuestions: Object.values(this.s.builds).some(b => b.origin !== "sample" && b.questions.length > 0) });
       await this.d.notifier.sync(dated, daily);
     } catch {
       // Notifications are a convenience. A failure never blocks studying.

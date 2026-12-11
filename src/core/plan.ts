@@ -1,5 +1,5 @@
 import { DAY, HOUR, daysUntil, dayKey, parseItemDate, startOfDay } from "./dates";
-import { SkeletonItem, isDatedKind, isTestKind, weightPlan } from "./syllabus";
+import { SkeletonItem, isDatedKind, isTestKind } from "./syllabus";
 
 export interface CourseLike { id: string; name: string; items: SkeletonItem[] }
 
@@ -41,19 +41,19 @@ export function gradeMath(item: SkeletonItem): GradeMath {
   return { weight, assumed, per10: Math.round(weight) / 10 };
 }
 
-export interface PlanTarget { id: string; title: string; at: number; weight: number; assumed: boolean }
+export interface PlanTarget { id: string; courseId?: string; title: string; at: number; weight: number; assumed: boolean }
 
 export function planTargets(courses: CourseLike[], now: number, courseId?: string): PlanTarget[] {
   return upcomingTests(courseId ? courses.filter(c => c.id === courseId) : courses, now).map(t => {
     const g = gradeMath(t.item);
-    return { id: t.item.id, title: courseId ? t.item.label : `${t.courseName}: ${t.item.label}`, at: t.at, weight: g.weight, assumed: g.assumed };
+    return { id: t.item.id, courseId: t.courseId, title: courseId ? t.item.label : `${t.courseName}: ${t.item.label}`, at: t.at, weight: g.weight, assumed: g.assumed };
   });
 }
 
 export interface PlanDay {
   date: string;
   dayMs: number;
-  targets: { id: string; title: string; minutes: number; daysLeft: number; weight: number }[];
+  targets: { id: string; title: string; minutes: number; daysLeft: number; weight: number; topics: string[] }[];
   topics: string[];
   total: number;
 }
@@ -64,25 +64,34 @@ export const MAX_PLAN_DAYS = 30;
  * Lays weightPlan out day by day. Each day, every test still ahead shares the daily minutes by
  * weight over days left. Weak topics are rotated in, weakest first.
  */
-export function buildDayPlan(targets: PlanTarget[], topicsWeakFirst: string[], now: number, dailyMinutes: number): PlanDay[] {
-  if (!targets.length) return [];
+export function buildDayPlan(targets: PlanTarget[], topicsWeakFirst: string[], now: number, dailyMinutes: number, topicsByCourse: Record<string, string[]> = {}): PlanDay[] {
+  if (!targets.length || !(dailyMinutes > 0)) return [];
+  const totalMinutes = Math.round(dailyMinutes);
   const last = Math.max(...targets.map(t => t.at));
   const days: PlanDay[] = [];
   for (let i = 0; i < MAX_PLAN_DAYS; i++) {
     const dayMs = startOfDay(now) + 12 * HOUR + i * DAY;
     if (startOfDay(dayMs) > startOfDay(last)) break;
-    const active = targets.filter(t => daysUntil(t.at, dayMs) >= 1);
+    // A test today still gets today. Only tests on earlier calendar days drop out.
+    const active = targets.filter(t => daysUntil(t.at, dayMs) >= 0);
     if (!active.length) break;
-    const shares = weightPlan(active.map(t => ({ title: t.id, daysLeft: daysUntil(t.at, dayMs), weight: t.weight })));
-    const scale = dailyMinutes / 120;
-    const rows = shares.map(s => {
-      const t = active.find(a => a.id === s.title)!;
-      return { id: t.id, title: t.title, minutes: Math.max(5, Math.round((s.minutes * scale) / 5) * 5), daysLeft: s.daysLeft, weight: t.weight };
-    });
-    const topics = topicsWeakFirst.length
-      ? Array.from({ length: Math.min(3, topicsWeakFirst.length) }, (_, k) => topicsWeakFirst[(i * 2 + k) % topicsWeakFirst.length])
-      : [];
-    days.push({ date: dayKey(dayMs), dayMs, targets: rows, topics: [...new Set(topics)], total: rows.reduce((n, r) => n + r.minutes, 0) });
+    // Exact allocation, largest remainder. No per target floor: a floor is what turned a chosen
+    // 60 minutes into 100. Zero weight targets share equally when every weight is zero, and get
+    // no minutes (and no row) when other targets carry real weight.
+    const raw = active.map(t => Math.max(0, t.weight) / Math.max(1, daysUntil(t.at, dayMs)));
+    const weights = raw.some(x => x > 0) ? raw : active.map(() => 1);
+    const sum = weights.reduce((n, x) => n + x, 0);
+    const exact = weights.map(x => (totalMinutes * x) / sum);
+    const minutes = exact.map(x => Math.floor(x));
+    let left = totalMinutes - minutes.reduce((n, x) => n + x, 0);
+    const order = exact.map((x, k) => ({ k, frac: x - Math.floor(x) })).filter(x => weights[x.k] > 0).sort((a, b) => b.frac - a.frac || a.k - b.k);
+    for (let k = 0; left > 0 && order.length; k = (k + 1) % order.length) { minutes[order[k].k]++; left--; }
+    const rows = active.map((t, k) => ({
+      id: t.id, title: t.title, minutes: minutes[k], daysLeft: daysUntil(t.at, dayMs), weight: t.weight,
+      topics: (t.courseId ? topicsByCourse[t.courseId] ?? [] : []).slice(0, 3),
+    })).filter(r => r.minutes > 0);
+    const topics = [...new Set(rows.flatMap(r => r.topics))];
+    days.push({ date: dayKey(dayMs), dayMs, targets: rows, topics: topics.length ? topics : topicsWeakFirst.slice(0, 3), total: rows.reduce((n, r) => n + r.minutes, 0) });
   }
   return days;
 }

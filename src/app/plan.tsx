@@ -17,7 +17,7 @@ export default function Plan() {
   const tests = upcomingTests(courseId ? planCourses.filter(c => c.id === courseId) : planCourses, now);
   const targets = planTargets(planCourses, now, courseId);
   const weak = weakFor(state, scope === "all" ? "all" : scope);
-  const days = buildDayPlan(targets, weak, now, state.settings.dailyMinutes);
+  const days = buildDayPlan(targets, weak, now, state.settings.dailyMinutes, Object.fromEntries(planCourses.map(c => [c.id, weakFor(state, c.id)])));
   const finals = finalsTarget(courseId ? planCourses.filter(c => c.id === courseId) : planCourses, now);
   const adjust = (d: number) => store.setSettings({ dailyMinutes: Math.min(180, Math.max(30, state.settings.dailyMinutes + d)) });
 
@@ -66,7 +66,7 @@ export default function Plan() {
               {d.topics.length ? <Text style={{ color: C.yellow, fontWeight: "800" }}>Focus: {d.topics.join(", ")}</Text> : null}
             </Card>
           ))}
-          <Note tone="info">Reminders for your exams and due dates are local notifications on this device.</Note>
+          <Note tone="info">Reminders for your exams and due dates are local notifications on this device. Finale sets them up to 90 days ahead and refreshes them every time the app opens, so a far off final is picked up as it comes inside that window.</Note>
         </>
       )}
     </Screen>

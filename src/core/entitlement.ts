@@ -114,7 +114,7 @@ export interface OfferLike {
   offerTokenAndroid?: string | null;
   offerTagsAndroid?: string[] | null;
   type?: string;
-  pricingPhasesAndroid?: { pricingPhaseList?: { priceAmountMicros?: string | number | null }[] | null } | null;
+  pricingPhasesAndroid?: { pricingPhaseList?: { priceAmountMicros?: string | number | null; billingPeriod?: string | null }[] | null } | null;
 }
 
 /** An offer that starts with a free phase, which is how Google Play describes a free trial. */
@@ -136,4 +136,15 @@ export function pickAndroidOffer(offers: OfferLike[], sku: string): { token: str
   }
   const base = withToken.find(o => o.type !== "introductory" && o.type !== "promotional" && !(o.offerTagsAndroid ?? []).length && !hasFreeTrialPhase(o)) ?? withToken.find(o => !hasFreeTrialPhase(o));
   return base ? { token: base.offerTokenAndroid as string, trial: false } : null;
+}
+
+/** Trial length only from the store offer itself (ISO 8601 billing period, P7D, P2W, P1M).
+ * Null when the store did not say, and then no length is printed anywhere. */
+export function trialLengthText(o: OfferLike | undefined): string | null {
+  const phase = o?.pricingPhasesAndroid?.pricingPhaseList?.[0];
+  if (!phase || Number(phase.priceAmountMicros) !== 0 || !phase.billingPeriod) return null;
+  const m = /^P(\d+)([DWMY])$/.exec(phase.billingPeriod);
+  if (!m) return null;
+  const n = Number(m[1]); const unit = { D: "day", W: "week", M: "month", Y: "year" }[m[2] as "D"|"W"|"M"|"Y"];
+  return `${n} ${unit}${n === 1 ? "" : "s"}`;
 }

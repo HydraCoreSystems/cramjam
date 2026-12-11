@@ -56,12 +56,19 @@ export function normalizeKind(raw: unknown): ItemKind | "course" {
 }
 
 export function normalizeWeight(raw: unknown): number | null {
-  if (typeof raw === "number" && Number.isFinite(raw)) return raw >= 0 && raw <= 100 ? Math.round(raw * 10) / 10 : null;
-  if (typeof raw === "string") {
-    const m = /(\d+(?:\.\d+)?)\s*%?/.exec(raw);
-    if (m) return normalizeWeight(Number(m[1]));
-  }
-  return null;
+  const ok = (n: number) => (Number.isFinite(n) && n >= 0 && n <= 100 ? Math.round(n * 10) / 10 : null);
+  if (typeof raw === "number") return ok(raw);
+  if (typeof raw !== "string") return null;
+  const t = raw.trim().toLowerCase();
+  if (!t || /^-/.test(t)) return null; // a negative weight is bad data, never its absolute value
+  let m = /^(\d+(?:\.\d+)?)\s*(?:points?|pts?)?\s*(?:of|out of|\/)\s*(\d+(?:\.\d+)?)\s*(?:points?|pts?)?$/.exec(t);
+  if (m) return Number(m[2]) > 0 ? ok((Number(m[1]) / Number(m[2])) * 100) : null;
+  m = /^(\d+(?:\.\d+)?)\s*%$/.exec(t) ?? /^(\d+(?:\.\d+)?)\s*(?:percent|per cent)$/.exec(t);
+  if (m) return ok(Number(m[1]));
+  m = /^(0?\.\d+|1(?:\.0+)?)$/.exec(t);
+  if (m) return ok(Number(m[1]) * 100); // a bare fraction, 0.2 means 20 percent
+  m = /^(\d+(?:\.\d+)?)$/.exec(t);
+  return m ? ok(Number(m[1])) : null; // anything else is not guessed at
 }
 
 export class SyllabusResponseError extends Error {}
@@ -151,4 +158,44 @@ export interface PlanItem { title: string; daysLeft: number; weight: number; min
 export function weightPlan(items: Omit<PlanItem, "minutes">[]): PlanItem[] {
   const total = items.reduce((n, i) => n + i.weight / Math.max(1, i.daysLeft), 0) || 1;
   return items.map(i => ({ ...i, minutes: Math.round(120 * (i.weight / Math.max(1, i.daysLeft)) / total) }));
+}
+
+/** Non blocking flags for the confirmation screen. The student still decides: a past midterm is
+ * normal mid semester, so these warn and never refuse the save. sourceText, when given, grounds
+ * dates and weights against the syllabus itself. */
+export function draftWarnings(draft: SyllabusDraft, now: number, sourceText = ""): DraftProblem[] {
+  const out: DraftProblem[] = [];
+  const included = draft.items.filter(i => i.include);
+  const seen = new Map<string, SkeletonItem>();
+  const src = sourceText.toLowerCase().replace(/\s+/g, " ");
+  const months = ["january","february","march","april","may","june","july","august","september","october","november","december"];
+  for (const it of included) {
+    const key = `${it.kind}:${it.label.trim().toLowerCase().replace(/\s+/g, " ")}:${it.date ?? ""}`;
+    if (seen.has(key)) out.push({ field: "item", itemId: it.id, message: `${it.label} looks like a duplicate. Check it before saving.` });
+    else seen.set(key, it);
+    if (isTestKind(it.kind) && !it.date) out.push({ field: "item", itemId: it.id, message: `${it.label} has no date, so it gets no countdown or plan.` });
+    const p = it.date ? parseItemDate(it.date) : null;
+    if (p) {
+      const y = new Date(p.ms).getFullYear(); const thisYear = new Date(now).getFullYear();
+      if (y < thisYear - 1 || y > thisYear + 6) out.push({ field: "item", itemId: it.id, message: `${it.label} is dated ${y}. That year looks wrong.` });
+      else if (p.ms < now && isDatedKind(it.kind)) out.push({ field: "item", itemId: it.id, message: `${it.label} is in the past. Keep it only if it already happened.` });
+      if (src) {
+        const d = new Date(p.ms); const mo = d.getMonth(); const day = d.getDate();
+        const forms = [it.date!.slice(0,10), `${mo+1}/${day}`, `${months[mo]} ${day}`, `${months[mo].slice(0,3)} ${day}`, `${months[mo].slice(0,3)}. ${day}`];
+        if (!forms.some(x => src.includes(x))) out.push({ field: "item", itemId: it.id, message: `Finale could not find the date for ${it.label} in the syllabus text. Check it.` });
+      }
+    }
+    if (src && it.weight != null && it.weight > 0) {
+      const w = String(it.weight);
+      if (![`${w}%`, `${w} %`, `${w} percent`, `${w} points`, `${w} pts`].some(x => src.includes(x)))
+        out.push({ field: "item", itemId: it.id, message: `Finale could not find the ${w} percent weight for ${it.label} in the syllabus text. Check it.` });
+    }
+  }
+  // Grading rows and the tests they describe can describe the same percent twice, so only sum
+  // grading rows when present, otherwise dated weighted items.
+  const grading = included.filter(i => i.kind === "grading" && i.weight != null);
+  const summed = grading.length ? grading : included.filter(i => isDatedKind(i.kind) && i.weight != null);
+  const total = summed.reduce((n, i) => n + (i.weight ?? 0), 0);
+  if (total > 100.5) out.push({ field: "item", message: `These weights add up to ${Math.round(total * 10) / 10} percent, over 100. Check them before saving.` });
+  return out;
 }

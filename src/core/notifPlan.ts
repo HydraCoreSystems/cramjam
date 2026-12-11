@@ -5,7 +5,8 @@ import { isDatedKind } from "./syllabus";
 export const NOTIF_PREFIX = "cj:";
 /** iOS keeps at most 64 pending local notifications. Leave room for the two daily ones. */
 export const MAX_DATED_NOTIFICATIONS = 56;
-const HORIZON = 90 * DAY;
+export const REMINDER_HORIZON_DAYS = 90;
+const HORIZON = REMINDER_HORIZON_DAYS * DAY;
 
 export interface PlannedNotification {
   id: string;
@@ -52,11 +53,11 @@ export function planDatedNotifications(courses: CourseLike[], now: number): Plan
   return out.sort((a, b) => a.at - b.at).slice(0, MAX_DATED_NOTIFICATIONS);
 }
 
-export interface DailySettings { warmupEnabled: boolean; warmupHour: number; hasUpcomingTest: boolean }
+export interface DailySettings { warmupEnabled: boolean; warmupHour: number; hasUpcomingTest: boolean; /** Real, non sample questions exist. No questions, no Daily Five. */ hasQuestions?: boolean }
 
 export function planDailyNotifications(s: DailySettings): DailyNotification[] {
   const out: DailyNotification[] = [];
-  if (s.warmupEnabled) out.push({ id: `${NOTIF_PREFIX}daily:warmup`, title: "Daily five", body: "Five quick questions from your own decks. It takes two minutes.", hour: s.warmupHour, minute: 0 });
+  if (s.warmupEnabled && s.hasQuestions) out.push({ id: `${NOTIF_PREFIX}daily:warmup`, title: "Daily five", body: "Five quick questions from your own decks. It takes two minutes.", hour: s.warmupHour, minute: 0 });
   if (s.hasUpcomingTest) out.push({ id: `${NOTIF_PREFIX}daily:plan`, title: "Today's session is ready", body: "Your plan for today is set. Open Finale to start.", hour: 8, minute: 0 });
   return out;
 }

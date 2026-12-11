@@ -251,7 +251,7 @@ function seeded(seed: number) {
 }
 
 /** Builds a mock exam from the local bank. Same seed, same exam. No AI call. */
-export function assembleMock(bank: Question[], length: number, difficulty: MockDifficulty, seed: number): Question[] {
+export function assembleMock(bank: Question[], length: number, difficulty: MockDifficulty, seed: number, recentQuestionIds: string[] = []): Question[] {
   const want = difficulty === "easy" ? [1, 2] : difficulty === "hard" ? [3, 2] : [1, 2, 3];
   const rnd = seeded(seed);
   const shuffle = <T,>(xs: T[]) => {
@@ -264,8 +264,11 @@ export function assembleMock(bank: Question[], length: number, difficulty: MockD
   };
   const rank = (q: Question) => { const i = want.indexOf(q.difficulty ?? 2); return i < 0 ? want.length : i; };
   const pool = shuffle(bank);
-  pool.sort((a, b) => rank(a) - rank(b));
-  return shuffle(pool.slice(0, length));
+  // Questions sat in a recent mock go last, so a repeat mock is new material first and only
+  // reuses questions when the bank cannot fill the length without them.
+  const recent = new Set(recentQuestionIds);
+  pool.sort((a, b) => Number(recent.has(a.id)) - Number(recent.has(b.id)) || rank(a) - rank(b));
+  return shuffle(pool.slice(0, Math.max(0, length)));
 }
 
 export interface MockResult { questionId: string; response: string | { left: string; right: string }[] | null; correct: boolean; confidence: "sure" | "guessing"; timedOut: boolean }
@@ -305,4 +308,11 @@ export function gradeMock(id: string, courseId: string | null, at: number, quest
     calibrationGap: calibration(answers).gap,
     missed,
   };
+}
+
+/** One page of history, newest first, nothing deleted. */
+export function pageHistory<T>(items: T[], page: number, perPage = 10): { items: T[]; page: number; pages: number } {
+  const pages = Math.max(1, Math.ceil(items.length / perPage));
+  const p = Math.min(Math.max(0, page), pages - 1);
+  return { items: [...items].reverse().slice(p * perPage, p * perPage + perPage), page: p, pages };
 }

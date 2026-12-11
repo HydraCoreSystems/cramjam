@@ -1,6 +1,6 @@
 import { Platform } from "react-native";
 import type { Purchase } from "expo-iap";
-import { BOOST_TEN, PLAN_ANNUAL, PLAN_MONTHLY, SUBSCRIPTION_SKUS, ActiveSubLike, OfferLike, PurchaseLike, canSell, pickAndroidOffer } from "../core/entitlement";
+import { BOOST_TEN, PLAN_ANNUAL, PLAN_MONTHLY, SUBSCRIPTION_SKUS, ActiveSubLike, OfferLike, PurchaseLike, canSell, pickAndroidOffer, trialLengthText, hasFreeTrialPhase } from "../core/entitlement";
 
 type Iap = typeof import("expo-iap");
 let loaded: Iap | null = null;
@@ -12,7 +12,7 @@ export const iapAvailable = () => canSell(Platform.OS);
 export const storeName = () => (Platform.OS === "android" ? "Google Play" : "the App Store");
 export const accountName = () => (Platform.OS === "android" ? "Google account" : "Apple account");
 
-export interface StoreProduct { sku: string; title: string; price: string; trial: boolean }
+export interface StoreProduct { sku: string; title: string; price: string; trial: boolean; trialLength: string | null }
 
 /** Google Play needs the offer token of the subscription's base plan to start a purchase. Filled by loadCatalog. */
 const offerTokens = new Map<string, { token: string; trial: boolean }>();
@@ -36,7 +36,7 @@ export async function loadCatalog(): Promise<StoreProduct[]> {
     if (pick) offerTokens.set(p.id, pick);
   }
   if (!all.length) throw new Error("No products returned");
-  return all.map(p => ({ sku: p.id, title: p.title, price: p.displayPrice, trial: p.id === PLAN_ANNUAL && (p.introductoryPricePaymentModeIOS === "free-trial" || offerTokens.get(p.id)?.trial === true) }));
+  return all.map(p => ({ sku: p.id, title: p.title, price: p.displayPrice, trial: p.id === PLAN_ANNUAL && (p.introductoryPricePaymentModeIOS === "free-trial" || offerTokens.get(p.id)?.trial === true), trialLength: trialLengthText((p.subscriptionOffers ?? []).find(hasFreeTrialPhase)) }));
 }
 
 export async function buy(sku: string): Promise<void> {

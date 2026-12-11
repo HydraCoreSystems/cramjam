@@ -7,6 +7,8 @@ import { Body, Btn, Chip, H1, Kicker, Label, Note, Row, Screen } from "../compon
 import { PRIVACY_URL, SUPPORT_URL, TERMS_URL } from "../core/links";
 import { allowanceView } from "../core/selectors";
 import { iapAvailable, restore, storeName } from "../services/iap";
+import { pickDeckText } from "../services/intake";
+import { shareBackupFile } from "../services/share";
 import { useApp } from "../state/AppProvider";
 import { C } from "../theme";
 import brand from "../core/brand.json";
@@ -68,6 +70,22 @@ export default function Settings() {
         <Btn small kind="ghost" label="PRIVACY POLICY" onPress={() => void Linking.openURL(PRIVACY_URL)} />
         <Btn small kind="ghost" label="TERMS" onPress={() => void Linking.openURL(TERMS_URL)} />
         <Btn small kind="ghost" label="SUPPORT" onPress={() => void Linking.openURL(SUPPORT_URL)} />
+      </Row>
+
+      <Label>BACKUP</Label>
+      <Body>Save everything you made on this phone to one file: classes, study sets, practice and mock history. It never includes allowances, purchases or your sign in. Importing a file adds what is missing and never replaces or removes what is already here.</Body>
+      <Row wrap>
+        <Btn small kind="ghost" label="SAVE A BACKUP" onPress={() => Alert.alert("Include your source notes?", "Source notes are the material you pasted or uploaded. They make the file bigger and are needed to restore the Source box on each set.", [
+          { text: "Without notes", onPress: () => void store.exportBackupFile(false).then(shareBackupFile).catch(() => Alert.alert("Backup", "Finale could not make the backup file.")) },
+          { text: "With notes", onPress: () => void store.exportBackupFile(true).then(shareBackupFile).catch(() => Alert.alert("Backup", "Finale could not make the backup file.")) },
+          { text: "Cancel", style: "cancel" },
+        ])} />
+        <Btn small kind="ghost" label="IMPORT A BACKUP" onPress={async () => {
+          const f = await pickDeckText();
+          if (!f.ok) { if (!f.cancelled) Alert.alert("Import", "That file could not be opened."); return; }
+          const r = await store.importBackupFile(f.text);
+          Alert.alert(r.ok ? "Backup imported" : "Nothing was imported", r.ok ? `Added ${r.added.courses} class${r.added.courses === 1 ? "" : "es"} and ${r.added.builds} study set${r.added.builds === 1 ? "" : "s"}. Nothing already on this phone was changed.` : r.message);
+        }} />
       </Row>
 
       <Label>HOW FINALE WORKS</Label>

@@ -11,11 +11,11 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.gatheringmoss.cramjam",
       "usesAppleSignIn": true,
-      "buildNumber": "15"
+      "buildNumber": "16"
     },
     "android": {
       "package": "com.gatheringmoss.cramjam",
-      "versionCode": 10,
+      "versionCode": 11,
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.MODIFY_AUDIO_SETTINGS",

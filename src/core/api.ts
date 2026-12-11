@@ -28,6 +28,7 @@ export interface ServerEntitlement {
   proBuildsThisMonth?: number | null;
   /** Whether free accounts can read recordings. Null from an older server (treated as not known). */
   freeAudio?: boolean | null;
+  limits?: { monthlyBuilds: number; monthlySyllabuses: number; monthlyAsks: number; monthlyTranscribeCeiling: number } | null;
 }
 export interface PurchaseClaim { platform: "google" | "apple"; productId: string; token: string }
 
@@ -102,11 +103,13 @@ export function createApi(opts: ApiOptions): Api {
   }
 
   const entitlementOf = (raw: unknown): ServerEntitlement => {
-    const r = raw as { tier?: unknown; until?: unknown; boostLeft?: unknown; proBuildsThisMonth?: unknown; freeAudio?: unknown } | null;
+    const r = raw as { tier?: unknown; until?: unknown; boostLeft?: unknown; proBuildsThisMonth?: unknown; freeAudio?: unknown; limits?: unknown } | null;
     if ((r?.tier !== "free" && r?.tier !== "pro") || typeof r.boostLeft !== "number") throw new ApiError("bad-response", "The server sent back something Finale could not read.");
     return { tier: r.tier, until: typeof r.until === "number" ? r.until : null, boostLeft: Math.max(0, Math.floor(r.boostLeft)),
       proBuildsThisMonth: typeof r.proBuildsThisMonth === "number" && r.proBuildsThisMonth >= 0 ? Math.floor(r.proBuildsThisMonth) : null,
-      freeAudio: typeof r.freeAudio === "boolean" ? r.freeAudio : null };
+      freeAudio: typeof r.freeAudio === "boolean" ? r.freeAudio : null,
+      limits: (() => { const l = r.limits as Record<string, unknown> | null; const ks = ["monthlyBuilds","monthlySyllabuses","monthlyAsks","monthlyTranscribeCeiling"] as const;
+        return l && ks.every(k => typeof l[k] === "number" && (l[k] as number) > 0) ? Object.fromEntries(ks.map(k => [k, l[k]])) as ServerEntitlement["limits"] : null; })() };
   };
 
   return {

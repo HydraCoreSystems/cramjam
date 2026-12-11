@@ -1,0 +1,47 @@
+import { checkAnswers, checkBuild, checkCourses, checkMistakes, checkMock, checkSrs } from "./repair";
+import type { FullBuild } from "./build";
+import type { AppState } from "./store";
+
+export const BACKUP_FORMAT = "finale-backup";
+export const BACKUP_VERSION = 1;
+export class BackupError extends Error {}
+
+/** Everything the student made on this device. Never the counter, entitlement, Pro usage or
+ * sign in: a backup must not reset an allowance or carry a purchase to another account.
+ * Source text travels only when the student chooses it. */
+export interface BackupPayload {
+  courses: AppState["courses"]; builds: FullBuild[]; sources: Record<string, string>;
+  srs: AppState["srs"]; answers: AppState["answers"]; mistakes: AppState["mistakes"];
+  mock: { reports: AppState["mock"]["reports"] }; settings: AppState["settings"];
+  activity: AppState["activity"]; sessions: AppState["sessions"];
+}
+export interface BackupFile { format: typeof BACKUP_FORMAT; version: number; exportedAt: number; checksum: string; payload: BackupPayload }
+
+export async function exportBackup(s: AppState, sources: Record<string, string>, includeSources: boolean, now: number, sha256: (x: string) => Promise<string>): Promise<string> {
+  const builds = Object.values(s.builds).filter(b => b.origin !== "sample");
+  const payload: BackupPayload = {
+    courses: s.courses.filter(c => !c.sample), builds,
+    sources: includeSources ? Object.fromEntries(builds.filter(b => sources[b.id]).map(b => [b.id, sources[b.id]])) : {},
+    srs: s.srs, answers: s.answers, mistakes: s.mistakes, mock: { reports: s.mock.reports },
+    settings: s.settings, activity: s.activity, sessions: s.sessions,
+  };
+  const file: BackupFile = { format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: now, checksum: await sha256(JSON.stringify(payload)), payload };
+  return JSON.stringify(file);
+}
+
+/** Verifies format, version and checksum, then runs every slice through the same repair checks
+ * as launch. Any bad record refuses the whole import, so a damaged file never half replaces data. */
+export async function readBackup(text: string, sha256: (x: string) => Promise<string>): Promise<BackupPayload> {
+  let raw: unknown; try { raw = JSON.parse(text); } catch { throw new BackupError("That file is not a Finale backup."); }
+  const f = raw as Partial<BackupFile> | null;
+  if (!f || f.format !== BACKUP_FORMAT || !f.payload || typeof f.checksum !== "string") throw new BackupError("That file is not a Finale backup.");
+  if (typeof f.version !== "number" || f.version > BACKUP_VERSION) throw new BackupError("This backup was made by a newer version of Finale. Update the app to open it.");
+  if ((await sha256(JSON.stringify(f.payload))) !== f.checksum) throw new BackupError("This backup file is damaged or was edited, so nothing was imported.");
+  const p = f.payload as BackupPayload;
+  const checks = [checkCourses(p.courses), checkSrs(p.srs), checkAnswers(p.answers), checkMistakes(p.mistakes), checkMock({ active: null, reports: p.mock?.reports })];
+  const builds = Array.isArray(p.builds) ? p.builds.map(b => checkBuild(b)) : [];
+  if (!Array.isArray(p.builds) || checks.some(c => c.bad.length || c.wholeSliceBad) || builds.some(c => !c.value || c.bad.length || c.wholeSliceBad))
+    throw new BackupError("This backup holds records Finale could not read, so nothing was imported.");
+  return { ...p, courses: checks[0].value as BackupPayload["courses"], builds: builds.map(c => c.value as FullBuild),
+    sources: p.sources && typeof p.sources === "object" ? Object.fromEntries(Object.entries(p.sources).filter(([,v]) => typeof v === "string")) : {} };
+}

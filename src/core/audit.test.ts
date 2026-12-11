@@ -434,3 +434,95 @@ describe("crash messages are scrubbed as well as stacks", () => {
     expect(scrubMessage("x".repeat(500)).length).toBeLessThanOrEqual(160);
   });
 });
+
+import { allowanceView } from "./selectors";
+describe("set identity and the allowance view", () => {
+  it("the same notes for another class or exam date make their own set; the same class is a free hit", async () => {
+    const h = harness();
+    await h.store.init();
+    const a = await h.store.confirmCourse({ courseName: "BIO", confirmed: false, items: [{ id: "i", kind: "exam", label: "Final", date: "2026-12-20", weight: 40, detail: "", include: true }] });
+    const b = await h.store.confirmCourse({ courseName: "CHEM", confirmed: false, items: [{ id: "j", kind: "exam", label: "Final", date: "2027-01-05", weight: 40, detail: "", include: true }] });
+    const m = material("shared notes");
+    const ca = a.ok ? a.course.id : null, cb = b.ok ? b.course.id : null;
+    expect((await h.store.runBuild({ text: m, courseId: ca })).status).toBe("ok");
+    expect((await h.store.runBuild({ text: m, courseId: ca })).status).toBe("cached");
+    expect((await h.store.runBuild({ text: m, courseId: cb })).status).toBe("ok");
+    expect(Object.keys(h.store.getState().builds)).toHaveLength(2);
+  });
+  it("a set made before this change (identified by the text alone) is still a free hit for its class", async () => {
+    const h = harness();
+    await h.store.init();
+    const m = material("old set");
+    await h.store.runBuild({ text: m, courseId: null });
+    const only = Object.values(h.store.getState().builds)[0];
+    // the old id was the text hash alone; simulate by re-keying
+    const { createHash } = await import("node:crypto");
+    const fp = m.trim().toLowerCase().replace(/\s+/g, " ");
+    const oldId = createHash("sha256").update(fp).digest("hex").slice(0, 12);
+    const rekeyed = { ...h.store.getState().builds }; delete rekeyed[only.id]; rekeyed[oldId] = { ...only, id: oldId };
+    h.store.getState().builds = rekeyed;
+    expect((await h.store.runBuild({ text: m, courseId: null })).status).toBe("cached");
+  });
+  it("the allowance view reads a count from an earlier month as zero", async () => {
+    const h = harness();
+    await h.store.init();
+    const s = { ...h.store.getState(), entitlement: { until: h.clock.now + 1e9, boosts: 0, credited: [] }, proUsage: { month: "2026-10", used: 49 } };
+    expect(allowanceView(s as never, h.clock.now).text).toBe("Finale Pro");
+  });
+});
+
+describe("backup export and import through the store", () => {
+  it("round trips into a fresh phone, adds only, carries no allowance, and a second import changes nothing", async () => {
+    const a = harness();
+    await a.store.init();
+    await a.store.runBuild({ text: material("backup me"), courseId: null });
+    a.store.addSample();
+    const file = await a.store.exportBackupFile(true);
+    expect(file).not.toMatch(/boosts|proUsage|"counter"/);
+    expect(file).not.toContain(SAMPLE_BUILD_ID);
+    const b = harness();
+    await b.store.init();
+    const r = await b.store.importBackupFile(file);
+    expect(r).toEqual({ ok: true, added: { courses: 0, builds: 1 } });
+    expect(b.store.getState().counter).toMatchObject({ builds: 0, courses: 0, mocks: 0 }); // allowances are never restored
+    expect(b.store.getState().entitlement.boosts).toBe(0);
+    const again = await b.store.importBackupFile(file);
+    expect(again).toEqual({ ok: true, added: { courses: 0, builds: 0 } });
+    expect(Object.keys(b.store.getState().builds)).toHaveLength(1);
+    expect([...b.app.data.keys()].some(k => k.startsWith("cj.v1.src."))).toBe(true);
+  });
+  it("a damaged or edited file changes nothing at all", async () => {
+    const a = harness();
+    await a.store.init();
+    await a.store.runBuild({ text: material("damage"), courseId: null });
+    const f = JSON.parse(await a.store.exportBackupFile(false)); f.payload.settings.dailyMinutes = 5;
+    const b = harness();
+    await b.store.init();
+    const before = JSON.stringify(b.store.getState().builds);
+    expect((await b.store.importBackupFile(JSON.stringify(f))).ok).toBe(false);
+    expect((await b.store.importBackupFile("{not json")).ok).toBe(false);
+    expect(JSON.stringify(b.store.getState().builds)).toBe(before);
+  });
+});
+
+describe("removing one bad card or question", () => {
+  it("removes the card with its review history, the question with its mistakes, and refuses a question in a live mock", async () => {
+    const h = harness();
+    await h.store.init();
+    await h.store.runBuild({ text: material("remove"), courseId: null });
+    const b = Object.values(h.store.getState().builds)[0];
+    const card = b.cards[0].id, q = b.questions[0];
+    h.store.reviewCard(card, 3);
+    expect(h.store.deleteCard(card)).toBe(true);
+    expect(h.store.getState().srs[card]).toBeUndefined();
+    expect(Object.values(h.store.getState().builds)[0].cards.find(c => c.id === card)).toBeUndefined();
+    h.store.recordAnswer(q, false, "sure", "drill"); h.store.markMistake(q.id, "misread");
+    const bank = bankOf(h.store.getState(), "all");
+    await h.store.startMock(bank, null, 10, "mixed");
+    expect(h.store.deleteQuestion(q.id)).toBe(bank.length > 0 && h.store.getState().mock.active!.questionIds.includes(q.id) ? false : true);
+    h.store.finishMock(bank);
+    expect(h.store.deleteQuestion(q.id)).toBe(true);
+    expect(h.store.getState().mistakes.some(m => m.questionId === q.id)).toBe(false);
+    expect(h.store.getState().answers.some(a => a.questionId === q.id)).toBe(true); // history stays
+  });
+});
