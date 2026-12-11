@@ -21,7 +21,12 @@ if [ "$DEBUGGABLE" = "true" ]; then echo "FAIL: bundle is debuggable"; FAIL=1; e
 
 echo "== permissions"
 MANIFEST="$(bt dump manifest --bundle "$AAB")"
-printf '%s\n' "$MANIFEST" | grep -o 'android\.permission\.[A-Za-z_.]*' | sort -u
+# Only permissions the app REQUESTS (uses-permission entries) count. A component guarded by a permission, such as the
+# profile installer receiver guarded by DUMP, is not a request, so it must not trip the gate.
+REQUESTED="$(printf '%s\n' "$MANIFEST" | python3 "$(dirname "$0")/permission_extract.py")"
+echo "requested permissions:"; printf '%s\n' "$REQUESTED"
+echo "manifest lines that mention DUMP (shown once so the form is on record):"
+printf '%s\n' "$MANIFEST" | grep -n "DUMP" || echo "  (none)"
 # The microphone is now part of the app (lecture recording), so RECORD_AUDIO must be present. Nothing else may be added
 # beyond the set every earlier build carried.
 # Why each one stays: INTERNET and ACCESS_NETWORK_STATE reach the server; CAMERA photographs notes; RECORD_AUDIO records a
@@ -30,11 +35,11 @@ printf '%s\n' "$MANIFEST" | grep -o 'android\.permission\.[A-Za-z_.]*' | sort -u
 # the photo picker's library permission call on older Android. Biometric, fingerprint, legacy write storage, launcher
 # badge and DUMP were removed in versionCode 10 and now fail the check if they come back.
 ALLOWED="ACCESS_NETWORK_STATE BIND_JOB_SERVICE CAMERA INTERNET POST_NOTIFICATIONS READ_EXTERNAL_STORAGE RECEIVE_BOOT_COMPLETED RECORD_AUDIO VIBRATE WAKE_LOCK"
-if grep -q "android.permission.RECORD_AUDIO" <<< "$MANIFEST"; then echo "microphone:  RECORD_AUDIO present"; else echo "FAIL: RECORD_AUDIO is missing (lecture recording needs it)"; FAIL=1; fi
+if grep -qx "android.permission.RECORD_AUDIO" <<< "$REQUESTED"; then echo "microphone:  RECORD_AUDIO present"; else echo "FAIL: RECORD_AUDIO is missing (lecture recording needs it)"; FAIL=1; fi
 for BAD in SYSTEM_ALERT_WINDOW MODIFY_AUDIO_SETTINGS FOREGROUND_SERVICE USE_BIOMETRIC USE_FINGERPRINT WRITE_EXTERNAL_STORAGE READ_APP_BADGE DUMP; do
-  if grep -q "android.permission.$BAD" <<< "$MANIFEST"; then echo "FAIL: $BAD is present"; FAIL=1; fi
+  if grep -qx "android.permission.$BAD" <<< "$REQUESTED"; then echo "FAIL: $BAD is requested"; FAIL=1; fi
 done
-PERMS="$(printf '%s\n' "$MANIFEST" | grep -o 'android\.permission\.[A-Za-z_]*' | sed 's/android\.permission\.//' | sort -u)"
+PERMS="$(printf '%s\n' "$REQUESTED" | grep '^android\.permission\.' | sed 's/android\.permission\.//' | sort -u)"
 for P in $PERMS; do
   case " $ALLOWED " in *" $P "*) ;; *) echo "FAIL: permission $P is beyond the existing set plus microphone"; FAIL=1 ;; esac
 done
@@ -75,7 +80,7 @@ if [ -z "$JS" ]; then echo "FAIL: no JS bundle in base/assets"; FAIL=1; else
   rm -rf "$TMP"
 fi
 BILLING_MANIFEST="$(bt dump manifest --bundle "$AAB" 2>/dev/null || true)"
-if grep -qF "com.android.vending.BILLING" <<< "$BILLING_MANIFEST"; then echo "billing:     com.android.vending.BILLING present"; else echo "FAIL: com.android.vending.BILLING is missing"; FAIL=1; fi
+if grep -qx "com.android.vending.BILLING" <<< "$(printf '%s\n' "$BILLING_MANIFEST" | python3 "$(dirname "$0")/permission_extract.py")"; then echo "billing:     com.android.vending.BILLING present"; else echo "FAIL: com.android.vending.BILLING is missing"; FAIL=1; fi
 
 echo "== signing"
 VOUT="$(jarsigner -verify "$AAB" 2>&1 || true)"
