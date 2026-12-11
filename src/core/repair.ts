@@ -151,25 +151,32 @@ export function checkBuild(raw: unknown): Checked<FullBuild | null> {
     if (isNum(v.end)) out.end = v.end;
     return out as unknown as FullBuild["cards"][number]["source"];
   };
+  /** A record is rebuilt from its known fields only, so an extra or wrong typed field never rides in. */
+  const withSource = <T extends object>(base: T, source: ReturnType<typeof pointer>): T & { source?: NonNullable<ReturnType<typeof pointer>> } => (source ? { ...base, source } : base);
   // One id set per record type: a card and a question may honestly share an id, and neither drops the other.
   // The id is claimed only after every other check passes, so a bad record never blocks a readable one with its id.
   const onceIn = () => { const seen = new Set<string>(); return (x: Record<string, unknown>) => { const id = x.id as string; if (seen.has(id)) return false; seen.add(id); return true; }; };
   const onceCard = onceIn(), onceQuestion = onceIn(), onceFact = onceIn(), onceLikely = onceIn();
   const QK = ["mcq", "tf", "short", "fill", "match"];
   const cards = keep<FullBuild["cards"][number]>("cards", raw.cards, x => isStr(x.id) && isStr(x.front) && isStr(x.back) && isStr(x.topic) && onceCard(x))
-    .map(c => ({ ...c, source: pointer(c.source) }));
+    .map(c => withSource({ id: c.id, front: c.front, back: c.back, topic: c.topic }, pointer(c.source)));
   const questions = keep<FullBuild["questions"][number]>("questions", raw.questions, x => isStr(x.id) && isStr(x.prompt) && isStr(x.answer) && isStr(x.topic)
     && (x.kind == null || (isStr(x.kind) && QK.includes(x.kind)))
-    && (x.options == null || isStrArr(x.options))
+    && (x.options == null || (isStrArr(x.options) && x.options.length > 0))
+    && (x.kind !== "mcq" || (isStrArr(x.options) && x.options.some(o => o.trim().toLowerCase() === String(x.answer).trim().toLowerCase())))
     && (x.pairs == null || (Array.isArray(x.pairs) && x.pairs.every(p => isObj(p) && isStr(p.left) && isStr(p.right))))
     && (x.reason == null || isStr(x.reason))
     && (x.difficulty == null || x.difficulty === 1 || x.difficulty === 2 || x.difficulty === 3) && onceQuestion(x))
-    .map(q => ({ ...q, source: pointer(q.source) }));
+    .map(q => withSource({
+      id: q.id, topic: q.topic, prompt: q.prompt, answer: q.answer,
+      ...(q.kind != null ? { kind: q.kind } : {}), ...(q.options != null ? { options: q.options } : {}), ...(q.pairs != null ? { pairs: q.pairs } : {}),
+      ...(q.reason != null ? { reason: q.reason } : {}), ...(q.difficulty != null ? { difficulty: q.difficulty } : {}),
+    }, pointer(q.source)));
   const FK = ["formula", "date", "definition", "name", "fact"];
   const facts = keep<FullBuild["facts"][number]>("facts", raw.facts, x => isStr(x.id) && isStr(x.label) && isStr(x.value) && (x.kind == null || (isStr(x.kind) && FK.includes(x.kind))) && onceFact(x))
-    .map(f => ({ ...f, source: pointer(f.source) }));
+    .map(f => withSource({ id: f.id, kind: (f.kind ?? "fact") as FullBuild["facts"][number]["kind"], label: f.label, value: f.value }, pointer(f.source)));
   const likely = keep<FullBuild["likely"][number]>("likely", raw.likely, x => isStr(x.id) && isStr(x.prompt) && (x.topic == null || isStr(x.topic)) && (x.outline == null || isStr(x.outline)) && onceLikely(x))
-    .map(l => ({ ...l, topic: isStr(l.topic) ? l.topic : "General", outline: isStr(l.outline) ? l.outline : "", source: pointer(l.source) }));
+    .map(l => withSource({ id: l.id, prompt: l.prompt, topic: isStr(l.topic) ? l.topic : "General", outline: isStr(l.outline) ? l.outline : "" }, pointer(l.source)));
   const value: FullBuild = {
     id: raw.id, title: isStr(raw.title) ? raw.title : "Study set", summary: isStr(raw.summary) ? raw.summary : "", hash: isStr(raw.hash) ? raw.hash : raw.id,
     fingerprint: isStr(raw.fingerprint) ? raw.fingerprint : raw.id,
@@ -181,15 +188,18 @@ export function checkBuild(raw: unknown): Checked<FullBuild | null> {
   return { value, bad, wholeSliceBad: false };
 }
 
+/** No honest allowance count, Boost balance or journaled target comes near this. */
+const MAX_SPEND_TARGET = 100000;
+
 /** The kept record of Study Builds that were started and not finished. Each entry must be a complete, plausible job. */
-export function checkPending(raw: unknown): Checked<Record<string, unknown>> {
+export function checkPending(raw: unknown, now: number = Date.now()): Checked<Record<string, unknown>> {
   if (raw == null) return { value: {}, bad: [], wholeSliceBad: false };
   if (!isObj(raw)) return { value: {}, bad: [raw], wholeSliceBad: true };
   const value: Record<string, unknown> = {}; const bad: unknown[] = [];
-  const spendOk = (s: unknown) => s === undefined || (isObj(s) && (s.source === "free" || s.source === "pro" || s.source === "boost") && isStr(s.month) && isNum(s.target) && s.target >= 0 && (s.before === undefined || (isNum(s.before) && s.before >= 0)));
+  const spendOk = (s: unknown) => s === undefined || (isObj(s) && (s.source === "free" || s.source === "pro" || s.source === "boost") && isStr(s.month) && /^\d{4}-\d{2}$/.test(s.month) && isNum(s.target) && s.target >= 0 && s.target <= MAX_SPEND_TARGET && (s.before === undefined || (isNum(s.before) && s.before >= 0 && s.before <= MAX_SPEND_TARGET)));
   for (const [k, v] of Object.entries(raw)) {
-    const ok = isObj(v) && isStr(v.requestId) && /^[A-Za-z0-9_-]{8,80}$/.test(v.requestId) && isStr(v.id) && isStr(v.fingerprint)
-      && (v.courseId === null || isStr(v.courseId)) && (v.examDate === null || isStr(v.examDate)) && isNum(v.startedAt)
+    const ok = isObj(v) && isStr(v.requestId) && /^[A-Za-z0-9_-]{8,80}$/.test(v.requestId) && isStr(v.id) && v.id.length > 0 && isStr(v.fingerprint) && v.fingerprint.length > 0
+      && (v.courseId === null || isStr(v.courseId)) && (v.examDate === null || isStr(v.examDate)) && isNum(v.startedAt) && v.startedAt > 0 && v.startedAt <= now + 24 * 60 * 60 * 1000
       && (v.userId === undefined || v.userId === null || isStr(v.userId)) && spendOk(v.spend);
     if (ok) value[k] = v; else bad.push({ [k]: v });
   }

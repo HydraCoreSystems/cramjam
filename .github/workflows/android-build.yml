@@ -153,6 +153,16 @@ jobs:
           bash scripts/android-verify.sh "$AAB_PATH" "$PACKAGE" "${{ inputs.version_code }}" "$VERSION_NAME" "$RUNNER_TEMP/bundletool.jar" "$EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID" \
             2>&1 | tee "$RUNNER_TEMP/android-verify.txt"
 
+      - name: Where WAKE_LOCK comes from (merged manifest provenance)
+        run: |
+          set -uo pipefail
+          REPORT="$(ls android/app/build/outputs/logs/manifest-merger-release-report.txt 2>/dev/null | head -n 1 || true)"
+          {
+            echo ""
+            echo "WAKE_LOCK provenance from the Gradle manifest merger report:"
+            if [ -n "$REPORT" ]; then grep -n -B1 -A2 "android.permission.WAKE_LOCK" "$REPORT" || echo "  no WAKE_LOCK line in the merger report"; else echo "  merger report not found at android/app/build/outputs/logs"; fi
+          } 2>&1 | tee -a "$RUNNER_TEMP/android-verify.txt"
+
       - name: Keep the AAB and the check output
         if: always()
         uses: actions/upload-artifact@v4

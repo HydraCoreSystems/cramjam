@@ -212,3 +212,36 @@ describe("screen wiring for v14", () => {
     expect(t).not.toMatch(/draftWarnings\(draft, now, text\)/);
   });
 });
+
+describe("stricter repair", () => {
+  const job = { requestId: "journal-request-1", id: "b1", fingerprint: "f", courseId: null, examDate: null, startedAt: 1000 };
+  it("checkPending rejects empty ids, absurd targets and a start time far in the future", async () => {
+    const { checkPending } = await import("./repair");
+    const now = 5000;
+    const out = checkPending({
+      ok: job, noId: { ...job, id: "" }, noFp: { ...job, fingerprint: "" },
+      huge: { ...job, spend: { source: "boost", month: "2026-12", target: 1e12 } },
+      badMonth: { ...job, spend: { source: "free", month: "Dec", target: 1 } },
+      future: { ...job, startedAt: now + 10 * 24 * 3600 * 1000 },
+    }, now);
+    expect(Object.keys(out.value)).toEqual(["ok"]);
+    expect(out.bad).toHaveLength(5);
+  });
+  it("a stored set is rebuilt from known fields: extras are dropped, a question with empty options or an answer not among them is set aside", async () => {
+    const { checkBuild } = await import("./repair");
+    const raw = {
+      id: "s1", title: "t", summary: "s", hash: "h", fingerprint: "f", courseId: null, courseName: "", createdAt: 1, origin: "generated", junk: "top",
+      cards: [{ id: "c1", front: "f", back: "b", topic: "t", extra: { evil: true } }],
+      questions: [
+        { id: "q1", topic: "t", prompt: "p", answer: "A", kind: "mcq", options: ["A", "B"], trash: 1 },
+        { id: "q2", topic: "t", prompt: "p", answer: "Z", kind: "mcq", options: ["A", "B"] },
+        { id: "q3", topic: "t", prompt: "p", answer: "A", options: [] },
+      ],
+      facts: [], likely: [],
+    };
+    const out = checkBuild(raw);
+    expect(JSON.stringify(out.value)).not.toMatch(/evil|trash|junk/);
+    expect(out.value?.questions.map(q => q.id)).toEqual(["q1"]);
+    expect(out.bad).toHaveLength(2);
+  });
+});

@@ -482,9 +482,13 @@ export class AppStore {
       const signedIn = await this.signedIn();
       const key = await this.d.sha256(JSON.stringify([this.s.user?.id, capped.text, courseId, examDate]));
       const rawPending = await this.d.kv.get<unknown>(K.pendingBuilds, {});
-      const checkedPending = checkPending(rawPending);
+      const checkedPending = checkPending(rawPending, this.d.now());
       // Entries that are not a usable job are set aside, never trusted and never allowed to wedge a build.
-      if (checkedPending.bad.length || checkedPending.wholeSliceBad) await this.quarantine("pendingBuilds", checkedPending.bad.length ? checkedPending.bad : [rawPending]);
+      if (checkedPending.bad.length || checkedPending.wholeSliceBad) {
+        // The cleaned record replaces the stored one on the next save, so a bad entry must be safely set aside first.
+        const kept = await this.quarantine("pendingBuilds", checkedPending.bad.length ? checkedPending.bad : [rawPending]);
+        if (!kept) return this.buildSaveError("Finale could not set aside a damaged build record. Free up space and try again.");
+      }
       const pending = checkedPending.value as Record<string, PendingBuild>;
       const now = this.d.now();
       for (const [jobKey, job] of Object.entries(pending)) {

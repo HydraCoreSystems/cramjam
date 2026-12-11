@@ -1,9 +1,9 @@
-# Android cold install acceptance pass, versionCode 14
+# Android cold install acceptance pass, versionCode 15
 
 Two installs are needed, because Google Play Billing only works in a copy Google Play installed, and a sideloaded copy is signed differently.
 
-Part A uses the signed sideload APK `finale-14.apk` from the same workflow run, with any earlier Finale uninstalled. Part B uses the same version from a Play internal testing track, installed on a phone whose Google account is a license tester.
-Server under test: cramjam-server with PR 5 (branch audit-server-fixes, head 1b1a039b4e87763f350ac6ae2a434f932847b9d7 or later) merged and deployed and read back BEFORE this pass, because the v14 app refuses a build answer that has no server receipt, Blob and KV attached, GOOGLE_PLAY_SERVICE_ACCOUNT_JSON set and granted in Play Console (by name only, set outside chat).
+Part A uses the signed sideload APK `finale-15.apk` from the same workflow run, with any earlier Finale uninstalled. Part B uses the same version from a Play internal testing track, installed on a phone whose Google account is a license tester.
+Server under test: cramjam-server with PR 5 (branch audit-server-fixes, head aeaf106ea0d97f656bf9f3c23a30df101a35562e or later) merged and deployed and read back BEFORE this pass, because the v14 app refuses a build answer that has no server receipt, Blob and KV attached, GOOGLE_PLAY_SERVICE_ACCOUNT_JSON set and granted in Play Console (by name only, set outside chat).
 Record for every step: pass or fail, the exact words on screen if it failed, and seconds taken. Test files: one real syllabus PDF with dates and weights, one lecture PDF, one .pptx deck, one 2 to 5 minute lecture recording.
 
 ## Part A, sideload APK, signed out at the start
