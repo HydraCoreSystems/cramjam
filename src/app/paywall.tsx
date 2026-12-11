@@ -18,7 +18,8 @@ const HEAD: Record<PaywallReason, { title: string; body: string }> = {
   mock: { title: "You've used this month's free mock exams", body: "Your free mock exams refill next month. Pro gives you as many timed mock exams as you want. Your report cards stay in your history." },
   "server-limit": { title: "You've reached an allowance", body: "Your allowance for now is used. Pro raises it, and a Finals Boost adds Study Builds that never expire." },
 };
-const PERKS = [`${PRO_MONTHLY_BUILDS} Study Builds every month`, "Unlimited courses", "Unlimited timed mock exams"];
+/** The monthly Pro builds are the server's own number when it has reported one, so the screen never contradicts the limit that is enforced. */
+const perksFor = (monthlyBuilds: number | null | undefined) => [`${monthlyBuilds ?? PRO_MONTHLY_BUILDS} Study Builds every month`, "Unlimited courses", "Unlimited timed mock exams"];
 
 export default function Paywall() {
   const { reason } = useLocalSearchParams<{ reason?: string }>();
@@ -77,7 +78,7 @@ export default function Paywall() {
       <Kicker>FINALE PRO</Kicker>
       <H1>{head.title}</H1>
       <Body>{head.body}</Body>
-      <View style={{ gap: 6 }}>{PERKS.map(p => <Text key={p} style={{ color: C.white, fontSize: 15 }}>✓  {p}</Text>)}</View>
+      <View style={{ gap: 6 }}>{perksFor(state.serverLimits?.monthlyBuilds).map(p => <Text key={p} style={{ color: C.white, fontSize: 15 }}>✓  {p}</Text>)}</View>
 
       {done ? <Note tone="good" title="YOU'RE IN">Thank you. Your purchase is active.</Note> : null}
       {!products && !problem ? <Spinner /> : null}
@@ -98,7 +99,7 @@ export default function Paywall() {
             return (
               <Card key={sku} title={annual ? "ANNUAL" : "MONTHLY"} accent={annual ? C.yellow : C.violet}>
                 <Text style={{ color: C.white, fontSize: 30, fontWeight: "900" }}>{p.price}<Text style={{ fontSize: 15, color: C.lavender }}>{annual ? " per year" : " per month"}</Text></Text>
-                {annual && p.trial ? <Text style={{ color: C.green, fontWeight: "900" }}>{p.trialLength ? `FREE TRIAL: ${p.trialLength.toUpperCase()}` : "FREE TRIAL INCLUDED"}</Text> : null}
+                {annual && p.trial ? <Text style={{ color: C.green, fontWeight: "900" }}>{p.trialLength ? `FREE TRIAL: ${p.trialLength.toUpperCase()}` : "A FREE TRIAL IS INCLUDED. THE STORE SHOWS ITS LENGTH WHEN YOU CONFIRM."}</Text> : null}
                 <Btn label={annual && p.trial ? "START FREE TRIAL" : "CHOOSE " + (annual ? "ANNUAL" : "MONTHLY")} kind={annual ? "primary" : "violet"} busy={pending === sku} disabled={!!pending || done} onPress={() => pick(sku)} />
               </Card>
             );

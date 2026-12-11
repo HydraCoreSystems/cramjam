@@ -1,5 +1,5 @@
 import { ApiError, Api, AskMode, PurchaseClaim, ServerEntitlement, describeApiError } from "./api";
-import { BuildResponseError, FullBuild, normalizeBuild } from "./build";
+import { BuildResponseError, FullBuild, normalizeBuild, isTopicRequest } from "./build";
 import { DeckError, exportDeck, readDeck } from "./deck";
 import { SAMPLE_BUILD_ID, SAMPLE_BUILD_RAW, SAMPLE_COURSE_NAME, sampleItems } from "./sample";
 import type { EventName } from "./telemetry";
@@ -441,7 +441,7 @@ export class AppStore {
   async runBuild(input: { text: string; courseId: string | null }): Promise<BuildOutcome> {
     if (this.building) return { status: "busy" };
     const capped = capText(input.text, MAX_BUILD_CHARS);
-    if (capped.text.length < MIN_BUILD_CHARS && !/^topic:/i.test(capped.text)) {
+    if (capped.text.length < MIN_BUILD_CHARS && !isTopicRequest(capped.text)) {
       return { status: "invalid", message: "Add a little more material first. A page of notes or more works best." };
     }
     const hash = await this.d.sha256(fingerprint(capped.text));
@@ -476,7 +476,7 @@ export class AppStore {
       }
       let build: FullBuild;
       try {
-        build = normalizeBuild(raw, { id, hash, courseId: course?.id ?? null, courseName: course?.name ?? "", now: this.d.now(), origin: "generated", sourceText: /^topic:/i.test(capped.text) ? undefined : capped.text });
+        build = normalizeBuild(raw, { id, hash, courseId: course?.id ?? null, courseName: course?.name ?? "", now: this.d.now(), origin: "generated", sourceText: isTopicRequest(capped.text) ? undefined : capped.text });
       } catch (e) {
         return { status: "error", message: e instanceof BuildResponseError ? `${e.message} Nothing was taken from this phone. Trying again within 30 minutes does not use a second Study Build.` : describeApiError(new ApiError("bad-response", ""), "build") };
       }
