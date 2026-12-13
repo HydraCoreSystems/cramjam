@@ -1,0 +1,56 @@
+name: Finale land cycle4
+
+# One time landing job, adapted from the proved Skrybix Apple v17 landing.
+# Triggers only when the exact patch is uploaded to the cycle4 branch.
+# The icon file must already be at the branch root before that upload.
+
+on:
+  push:
+    branches: [finale-cold-door-cycle4]
+    paths: [finale-v16-cold-door-first-win-cycle4.patch]
+
+permissions:
+  contents: write
+
+jobs:
+  land:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: finale-cold-door-cycle4
+          fetch-depth: 0
+
+      - name: Verify and apply exact cleared patch plus Concept 1 icon
+        run: |
+          set -euo pipefail
+          PATCH=finale-v16-cold-door-first-win-cycle4.patch
+          ICON=finale-icon-r2-1.png
+          test "$(sha256sum "$PATCH" | awk '{print $1}')" = "f9ffba65a73fc29e59f06ece2d43c3e1c0b149a4d9b053ff19ed54ac12f1a93c"
+          test "$(sha256sum "$ICON" | awk '{print $1}')" = "ed558a282e7dbd355fbede40e4cb45069671403c5afdcac59c3109f9a0305dd5"
+          git apply --check "$PATCH"
+          git apply "$PATCH"
+          cp "$ICON" assets/icon.png
+          test "$(sha256sum assets/icon.png | awk '{print $1}')" = "ed558a282e7dbd355fbede40e4cb45069671403c5afdcac59c3109f9a0305dd5"
+          rm -f "$PATCH" "$ICON"
+          git add -A
+          if git diff --cached --name-only | grep -q '^\.github/workflows/'; then
+            echo "::error::Workflow change staged by landing job, refusing" >&2
+            exit 1
+          fi
+          echo "Staged paths:"
+          git diff --cached --name-status
+          COUNT="$(git diff --cached --name-only | wc -l | tr -d ' ')"
+          echo "Staged path count $COUNT"
+          # 15 patch paths + assets/icon.png + deleted root patch + deleted root icon.
+          test "$COUNT" = "18"
+
+      - name: Commit landed source
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git commit -m "Finale cycle4: land cleared cold door source plus Concept 1 icon (patch f9ffba65)"
+          git push origin HEAD:finale-cold-door-cycle4
+          echo "Landed commit $(git rev-parse HEAD)"
