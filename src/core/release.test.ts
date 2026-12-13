@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ANDROID_TERMS_URL, APPLE_TERMS_URL, termsUrl } from "./links";
@@ -30,6 +30,29 @@ describe("release hygiene in the shipped source", () => {
   it("the only keep awake use is the screen flag on the focus timer", () => {
     const users = shipped.filter(f => /expo-keep-awake/.test(readFileSync(f, "utf8"))).map(f => f.split("/src/")[1]);
     expect(users).toEqual(["app/focus.tsx"]);
+  });
+});
+
+describe("app icon and splash are configured for the dark app", () => {
+  const expo = () => JSON.parse(readFileSync("app.json", "utf8")).expo;
+  it("Android gets an adaptive icon with the art in the safe zone and the navy background", () => {
+    expect(expo().android.adaptiveIcon).toMatchObject({
+      foregroundImage: "./assets/adaptive-icon.png",
+      backgroundColor: "#111750",
+    });
+    expect(existsSync("assets/adaptive-icon.png")).toBe(true);
+  });
+  it("the splash plugin uses the dark background and the icon art, and the package is declared", () => {
+    const plugins = expo().plugins as unknown[];
+    const splash = plugins.find(p => Array.isArray(p) && p[0] === "expo-splash-screen") as [string, Record<string, unknown>] | undefined;
+    expect(splash?.[1]).toMatchObject({
+      backgroundColor: "#171021",
+      image: "./assets/adaptive-icon.png",
+      imageWidth: 200,
+      resizeMode: "contain",
+    });
+    const pkg = JSON.parse(readFileSync("package.json", "utf8"));
+    expect(pkg.dependencies["expo-splash-screen"]).toMatch(/^~?58\./);
   });
 });
 

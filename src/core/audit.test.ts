@@ -674,6 +674,77 @@ describe("restore asks the store and the server independently", () => {
     const r = await restoreEverything(h.store, async () => [], "android", "Google Play");
     expect(r.server).toBe("signed-out");
   });
+  it("signed out with nothing in the store, it does not claim a subscription was restored", async () => {
+    const h = harness({ signedIn: false });
+    await h.store.init();
+    const r = await restoreEverything(h.store, async () => [], "android", "Google Play");
+    expect(r.server).toBe("signed-out");
+    expect(r.message).not.toMatch(/subscription was restored/);
+    expect(r.message).toMatch(/found no subscription/);
+  });
+  it("signed in with no store subscription and the server offline, it does not claim a subscription was restored", async () => {
+    const h = harness({ api: { getEntitlement: async () => { throw new ApiError("server", "x", 500); } } });
+    await h.store.init();
+    const r = await restoreEverything(h.store, async () => [], "android", "Google Play");
+    expect(r.server).toBe("offline");
+    expect(r.message).not.toMatch(/subscription was restored/);
+    expect(r.message).toMatch(/found no subscription/);
+  });
+  it("signed out with a store subscription, the restored words stay", async () => {
+    const h = harness({ signedIn: false, api: { verifyPurchase: async () => { throw new ApiError("unauthorized", "x", 401); } } });
+    await h.store.init();
+    const until = h.clock.now + 5 * 86400000;
+    const r = await restoreEverything(h.store, async () => [{ productId: PLAN_MONTHLY, purchaseToken: T, expirationDateIOS: until, isActive: true }], "android", "Google Play");
+    expect(r.server).toBe("offline");
+    expect(r.message).toMatch(/subscription was restored/);
+  });
+  // A row the entitlement code grants nothing for is not a restored plan, whatever the store handed back.
+  const grantsNothing = (now: number) => [
+    ["inactive", [{ productId: PLAN_MONTHLY, isActive: false, purchaseToken: T, purchaseTokenAndroid: T }]],
+    ["active with no usable token", [{ productId: PLAN_MONTHLY, isActive: true }]],
+    ["expired", [{ productId: PLAN_MONTHLY, isActive: true, expirationDateIOS: now - 86400000 }]],
+    ["unknown product", [{ productId: "com.example.other", isActive: true, purchaseTokenAndroid: T }]],
+  ] as const;
+  it("signed out, a store row that grants nothing never claims a subscription was restored", async () => {
+    for (const [name, subs] of grantsNothing(new Date(2026, 10, 8, 10, 0, 0).getTime())) {
+      const h = harness({ signedIn: false });
+      await h.store.init();
+      const r = await restoreEverything(h.store, async () => [...subs], "android", "Google Play");
+      expect(r.server, name).toBe("signed-out");
+      expect(h.store.isPro(), name).toBe(false);
+      expect(r.message, name).not.toMatch(/subscription was restored/);
+      expect(r.message, name).toMatch(/found no subscription/);
+    }
+  });
+  it("server offline, a store row that grants nothing never claims a subscription was restored", async () => {
+    for (const [name, subs] of grantsNothing(new Date(2026, 10, 8, 10, 0, 0).getTime())) {
+      const h = harness({ api: { getEntitlement: async () => { throw new ApiError("server", "x", 500); }, verifyPurchase: async () => { throw new ApiError("server", "x", 500); } } });
+      await h.store.init();
+      const r = await restoreEverything(h.store, async () => [...subs], "android", "Google Play");
+      expect(r.server, name).toBe("offline");
+      expect(h.store.isPro(), name).toBe(false);
+      expect(r.message, name).not.toMatch(/subscription was restored/);
+      expect(r.message, name).toMatch(/found no subscription/);
+    }
+  });
+  it("an inactive answer ends an older Pro and the words follow what stands, not what stood", async () => {
+    const h = harness({ signedIn: false });
+    await h.store.init();
+    await h.store.recordActiveSubscriptions([{ productId: PLAN_MONTHLY, isActive: true, purchaseTokenAndroid: T }]);
+    expect(h.store.isPro()).toBe(true);
+    const r = await restoreEverything(h.store, async () => [{ productId: PLAN_MONTHLY, isActive: false, purchaseTokenAndroid: T }], "android", "Google Play");
+    expect(h.store.isPro()).toBe(false);
+    expect(r.message).not.toMatch(/subscription was restored/);
+    expect(r.message).toMatch(/found no subscription/);
+  });
+  it("a real active Android row offline still gets the restored words", async () => {
+    const h = harness({ api: { getEntitlement: async () => { throw new ApiError("server", "x", 500); }, verifyPurchase: async () => { throw new ApiError("server", "x", 500); } } });
+    await h.store.init();
+    const r = await restoreEverything(h.store, async () => [{ productId: PLAN_MONTHLY, isActive: true, purchaseToken: T, purchaseTokenAndroid: T }], "android", "Google Play");
+    expect(r.server).toBe("offline");
+    expect(h.store.isPro()).toBe(true);
+    expect(r.message).toMatch(/subscription was restored/);
+  });
   it("neither side reachable changes nothing and says so", async () => {
     const h = harness({ api: { getEntitlement: async () => { throw new ApiError("unreachable", "x"); } } });
     await h.store.init();

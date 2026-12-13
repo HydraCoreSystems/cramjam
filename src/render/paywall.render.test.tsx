@@ -11,6 +11,8 @@ const holder = vi.hoisted(() => ({
   reason: "build" as string | null,
   os: "android" as "android" | "ios",
   catalogs: 0,
+  catalog: "ok" as "ok" | "fails" | "hangs",
+  iap: true,
 }));
 
 vi.mock("react-native", async () => {
@@ -32,11 +34,13 @@ vi.mock("expo-apple-authentication", () => ({ AppleAuthenticationButton: () => n
 vi.mock("../services/iap", async () => {
   const { PLAN_ANNUAL, PLAN_MONTHLY, BOOST_TEN } = await import("../core/entitlement");
   return {
-    iapAvailable: () => true,
+    iapAvailable: () => holder.iap,
     storeName: () => "Google Play",
     accountName: () => "Google account",
     loadCatalog: async () => {
       holder.catalogs++;
+      if (holder.catalog === "fails") throw new Error("catalog down");
+      if (holder.catalog === "hangs") return new Promise<never>(() => {});
       return [
         { sku: PLAN_ANNUAL, title: "Finale Pro Annual", price: holder.prices[0], trial: false, trialLength: null },
         { sku: PLAN_MONTHLY, title: "Finale Pro Monthly", price: holder.prices[1], trial: false, trialLength: null },
@@ -63,16 +67,19 @@ async function settle() {
 }
 
 /** The real store and the real screen, with the counter, the account, the route reason and the phone set by the test. */
-async function mountPaywall(opts: { used?: number; month?: string; signedIn?: boolean; pro?: boolean; boosts?: number; reason?: string | null; os?: "android" | "ios" } = {}) {
-  const { used = 0, month = "2026-11", signedIn = true, pro = false, boosts = 0, reason = "build", os = "android" } = opts;
+async function mountPaywall(opts: { used?: number; month?: string; signedIn?: boolean; pro?: boolean; boosts?: number; reason?: string | null; os?: "android" | "ios"; serverLimits?: boolean; catalog?: "ok" | "fails" | "hangs"; iap?: boolean } = {}) {
+  const { used = 0, month = "2026-11", signedIn = true, pro = false, boosts = 0, reason = "build", os = "android", serverLimits = false, catalog = "ok", iap = true } = opts;
   holder.reason = reason;
   holder.os = os;
   holder.catalogs = 0;
+  holder.catalog = catalog;
+  holder.iap = iap;
   const h = harness({ signedIn });
   await h.store.init();
   const s = h.store.getState();
   s.counter = { month, builds: used, courses: 0, mocks: 0 };
   s.entitlement = { until: pro ? h.clock.now + FUTURE : null, boosts };
+  if (serverLimits) s.serverLimits = { monthlyBuilds: 50, monthlySyllabuses: 5, monthlyAsks: 50, monthlyTranscribeCeiling: 60 };
   holder.app = { store: h.store, state: h.store.getState(), now: h.clock.now };
   const { default: Paywall } = await import("../app/paywall");
   return { ui: render(<Paywall />), h, Paywall };
@@ -103,6 +110,53 @@ describe("rendered paywall: honest words about the allowance", () => {
     await mountPaywall({ used: 5, boosts: 10 });
     expect(screen.getByText("You've used this month's free Study Builds")).toBeTruthy();
     expect(screen.getByText(/You have 10 Boost builds left, so your next Study Build is already covered/)).toBeTruthy();
+  });
+
+  it("a server Study Build limit for a free account states free 5 and Pro 50, sells Pro, and offers no Boost the gate cannot draw next", async () => {
+    const { ui } = await mountPaywall({ used: 2, reason: "server-build-limit", serverLimits: true });
+    await settle();
+    expect(screen.getByText("You've reached this month's Study Build limit")).toBeTruthy();
+    expect(screen.getByText(/this month's free Study Builds on your account are used\. Free includes 5 Study Builds a month and Pro includes 50/)).toBeTruthy();
+    expect(screen.queryByText(/applies on every plan/)).toBeNull();
+    expect(screen.getByText("CHOOSE ANNUAL")).toBeTruthy();
+    expect(screen.queryByText("GET A BOOST PACK")).toBeNull();
+    expect(ui.container.textContent).not.toContain("US$4.99");
+    expect(screen.getByText(/at most on any plan/)).toBeTruthy();
+  });
+
+  it("a server Study Build limit for Pro names the Pro allowance and sells nothing", async () => {
+    const { ui } = await mountPaywall({ used: 2, pro: true, reason: "server-build-limit", serverLimits: true });
+    await settle();
+    expect(screen.getByText(/this month's Pro Study Builds on your account are used\. Pro includes 50 Study Builds a month/)).toBeTruthy();
+    expect(screen.queryByText("CHOOSE ANNUAL")).toBeNull();
+    expect(screen.queryByText("GET A BOOST PACK")).toBeNull();
+    expect(ui.container.textContent).not.toContain("US$");
+  });
+
+  it("buying Pro after a server Study Build limit never then says the Pro builds are used", async () => {
+    const { ui, h, Paywall } = await mountPaywall({ used: 2, reason: "server-build-limit", serverLimits: true });
+    await settle();
+    await h.store.recordPurchase({ productId: PLAN_MONTHLY, transactionId: "flip-server", expirationDateIOS: h.clock.now + FUTURE });
+    holder.app = { store: h.store, state: h.store.getState(), now: h.clock.now };
+    ui.rerender(<Paywall />);
+    await settle();
+    expect(screen.getByText("YOU'RE IN")).toBeTruthy();
+    expect(screen.getByText(/Your Finale Pro plan is active/)).toBeTruthy();
+    expect(screen.queryByText(/Pro Study Builds on your account are used/)).toBeNull();
+  });
+
+  it("a tutor ask limit sells nothing at all, because no plan and no Boost adds tutor asks", async () => {
+    const { ui } = await mountPaywall({ used: 2, reason: "server-ask-limit", serverLimits: true });
+    await settle();
+    expect(holder.catalogs).toBeGreaterThan(0);
+    expect(screen.getByText("You've reached this month's tutor asks")).toBeTruthy();
+    expect(screen.getByText(/Pro and a Finals Boost do not add tutor asks, so nothing here can raise this limit/)).toBeTruthy();
+    expect(screen.queryByText("CHOOSE ANNUAL")).toBeNull();
+    expect(screen.queryByText("CHOOSE MONTHLY")).toBeNull();
+    expect(screen.queryByText("GET A BOOST PACK")).toBeNull();
+    expect(screen.queryByText(/Study Builds every month/)).toBeNull();
+    expect(ui.container.textContent).not.toContain("US$");
+    expect(screen.getByText(/50 tutor asks/)).toBeTruthy();
   });
 
   it("a counter from last month refills, so it names the full allowance instead of a spent one", async () => {
@@ -169,17 +223,15 @@ describe("rendered paywall: a plan that is already active", () => {
     });
   }
 
-  for (const reason of ["pro-exhausted", "server-limit"] as const) {
-    it(`Pro on ${reason} keeps its true heading and is not sold the plan again`, async () => {
-      const { ui } = await mountPaywall({ used: 5, pro: true, reason });
-      await settle();
-      expect(screen.getByText(reason === "pro-exhausted" ? "You've used this month's builds" : "You've reached an allowance")).toBeTruthy();
-      expect(screen.queryByText("CHOOSE ANNUAL")).toBeNull();
-      expect(screen.queryByText("CHOOSE MONTHLY")).toBeNull();
-      expect(ui.container.textContent).not.toContain("US$59.99");
-      expect(screen.getByText("GET A BOOST PACK")).toBeTruthy();
-    });
-  }
+  it("Pro on pro-exhausted keeps its true heading, is not sold the plan again, and can draw a Boost next", async () => {
+    const { ui } = await mountPaywall({ used: 5, pro: true, reason: "pro-exhausted" });
+    await settle();
+    expect(screen.getByText("You've used this month's builds")).toBeTruthy();
+    expect(screen.queryByText("CHOOSE ANNUAL")).toBeNull();
+    expect(screen.queryByText("CHOOSE MONTHLY")).toBeNull();
+    expect(ui.container.textContent).not.toContain("US$59.99");
+    expect(screen.getByText("GET A BOOST PACK")).toBeTruthy();
+  });
 });
 
 describe("rendered paywall: a signed out phone is asked to sign in first", () => {
@@ -211,7 +263,7 @@ describe("rendered paywall: a signed out phone is asked to sign in first", () =>
 describe("rendered paywall: any route reason from a signed out phone", () => {
   // Course and mock need no account, so they stay as they are; every build family reason and every unknown name
   // must ask who the student is before the screen says anything about the allowance or sells a plan.
-  const REASONS = ["build", "pro-exhausted", "server-limit", "constructor", "toString", "__proto__", "hasOwnProperty", "xyz", "", null] as const;
+  const REASONS = ["build", "pro-exhausted", "server-build-limit", "server-ask-limit", "constructor", "toString", "__proto__", "hasOwnProperty", "xyz", "", null] as const;
 
   for (const reason of REASONS) {
     it(`reason ${String(reason)} asks for sign in first and sells nothing once the catalog has settled`, async () => {
@@ -220,7 +272,7 @@ describe("rendered paywall: any route reason from a signed out phone", () => {
       expect(holder.catalogs).toBeGreaterThan(0);
       expect(screen.getByText("Sign in first")).toBeTruthy();
       expect(screen.getByText(/Sign in with Google/)).toBeTruthy();
-      for (const claim of [/used this month's free Study Builds/, /You've used this month's builds/, /You've reached an allowance/, /free Study Builds? left this month/]) {
+      for (const claim of [/used this month's free Study Builds/, /You've used this month's builds/, /You've reached this month's Study Build limit/, /You've reached this month's tutor asks/, /free Study Builds? left this month/]) {
         expect(screen.queryByText(claim)).toBeNull();
       }
       expect(screen.queryByText("CHOOSE ANNUAL")).toBeNull();
@@ -253,9 +305,9 @@ describe("rendered paywall: the reason parser", () => {
     for (const name of ["constructor", "toString", "__proto__", "hasOwnProperty", "valueOf", "xyz"]) expect(paywallReason(name)).toBe("build");
   });
 
-  it("passes the five known reasons through, and takes the first of a repeated parameter", async () => {
+  it("passes the six known reasons through, and takes the first of a repeated parameter", async () => {
     const { paywallReason } = await import("../app/paywall");
-    for (const r of ["build", "pro-exhausted", "course", "mock", "server-limit"] as const) expect(paywallReason(r)).toBe(r);
+    for (const r of ["build", "pro-exhausted", "course", "mock", "server-build-limit", "server-ask-limit"] as const) expect(paywallReason(r)).toBe(r);
     expect(paywallReason(["mock", "build"])).toBe("mock");
   });
 });
@@ -295,5 +347,74 @@ describe("rendered paywall: prices come only from the store", () => {
   it("the harness clock is the month the counter is read in", async () => {
     const { h } = await mountPaywall({ used: 0 });
     expect(monthKey(h.clock.now)).toBe("2026-11");
+  });
+});
+
+describe("rendered paywall: catalog words only where a purchase is on offer", () => {
+  // Retry can never reveal a remedy on a screen that sells nothing, so the spinner and the failure note stay off it.
+  const noCatalogWords = (ui: { container: HTMLElement }) => {
+    expect(ui.container.textContent).not.toContain("CAN'T REACH");
+    expect(ui.container.textContent).not.toContain("Prices can't be shown");
+    expect(screen.queryByText("TRY AGAIN")).toBeNull();
+    expect(ui.container.textContent).not.toContain("PURCHASES ARE ON IPHONE AND IPAD");
+  };
+
+  it("a tutor ask limit with the catalog down invites no purchase chase", async () => {
+    const { ui } = await mountPaywall({ used: 2, reason: "server-ask-limit", serverLimits: true, catalog: "fails" });
+    await settle();
+    expect(screen.getByText("You've reached this month's tutor asks")).toBeTruthy();
+    noCatalogWords(ui);
+  });
+
+  it("signed out with the catalog down, sign in stands alone", async () => {
+    const { ui } = await mountPaywall({ used: 5, signedIn: false, catalog: "fails" });
+    await settle();
+    expect(screen.getByText("Sign in first")).toBeTruthy();
+    noCatalogWords(ui);
+  });
+
+  it("Pro on a server Study Build limit with the catalog down is offered no retry", async () => {
+    const { ui } = await mountPaywall({ used: 2, pro: true, reason: "server-build-limit", serverLimits: true, catalog: "fails" });
+    await settle();
+    expect(screen.getByText(/this month's Pro Study Builds on your account are used/)).toBeTruthy();
+    noCatalogWords(ui);
+  });
+
+  it("Pro on course and mock, where no card can appear, gets no catalog words either", async () => {
+    for (const reason of ["course", "mock"] as const) {
+      const { ui } = await mountPaywall({ used: 5, pro: true, reason, catalog: "fails" });
+      await settle();
+      noCatalogWords(ui);
+      cleanup();
+    }
+  });
+
+  it("where purchases are not sold on this platform, a no sale screen still says nothing about buying", async () => {
+    const { ui } = await mountPaywall({ used: 2, reason: "server-ask-limit", serverLimits: true, iap: false });
+    await settle();
+    noCatalogWords(ui);
+  });
+
+  it("a free build screen with the catalog down keeps the failure note and the retry", async () => {
+    const { ui } = await mountPaywall({ used: 5, catalog: "fails" });
+    await settle();
+    expect(ui.container.textContent).toContain("CAN'T REACH GOOGLE PLAY");
+    expect(screen.getByText("TRY AGAIN")).toBeTruthy();
+  });
+
+  it("Pro spent, where a Boost really is next, keeps the failure note and the retry", async () => {
+    const { ui } = await mountPaywall({ used: 5, pro: true, reason: "pro-exhausted", catalog: "fails" });
+    await settle();
+    expect(ui.container.textContent).toContain("CAN'T REACH GOOGLE PLAY");
+    expect(screen.getByText("TRY AGAIN")).toBeTruthy();
+  });
+
+  it("a hanging catalog spins only where a card could appear", async () => {
+    const sale = await mountPaywall({ used: 5, catalog: "hangs" });
+    const saleSpinners = sale.ui.container.querySelectorAll('[role="progressbar"]').length;
+    cleanup();
+    const none = await mountPaywall({ used: 2, reason: "server-ask-limit", serverLimits: true, catalog: "hangs" });
+    expect(none.ui.container.querySelectorAll('[role="progressbar"]').length).toBe(0);
+    expect(saleSpinners).toBeGreaterThan(0);
   });
 });
