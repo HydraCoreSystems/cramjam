@@ -2,7 +2,9 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Linking, Platform, Text, View } from "react-native";
 import { Card } from "../components/Card";
+import { SignIn, signInProvider } from "../components/SignIn";
 import { Body, Btn, H1, Kicker, Label, Note, Screen, Spinner } from "../components/ui";
+import { FREE_BUILDS_PER_MONTH, counterNow } from "../core/counter";
 import { BOOST_BUILDS, BOOST_TEN, PLAN_ANNUAL, PLAN_MONTHLY, PRO_MONTHLY_BUILDS, isPro } from "../core/entitlement";
 import { PRIVACY_URL, termsUrl } from "../core/links";
 import { PaywallReason } from "../core/store";
@@ -18,12 +20,25 @@ const HEAD: Record<PaywallReason, { title: string; body: string }> = {
   mock: { title: "You've used this month's free mock exams", body: "Your free mock exams refill next month. Pro gives you as many timed mock exams as you want. Your report cards stay in your history." },
   "server-limit": { title: "You've reached an allowance", body: "Your allowance for now is used. Pro raises it, and a Finals Boost adds Study Builds that never expire." },
 };
+const REASONS: readonly PaywallReason[] = ["build", "pro-exhausted", "course", "mock", "server-limit"];
+/** The reasons that stand on a device count, so the account must be known first. */
+const needsAccount = (r: PaywallReason) => r === "build" || r === "pro-exhausted" || r === "server-limit";
+/** These reasons stand on the free allowance, which an active plan already covers. */
+const planCovers = (r: PaywallReason) => r === "build" || r === "course" || r === "mock";
+/** The one heading an active plan gets, so no reason can tell Pro that a free allowance ran out. */
+const PRO_ACTIVE = { title: "Finale Pro", body: "Your Finale Pro plan is active. It adds Study Builds every month, unlimited courses and unlimited timed mock exams. Nothing is charged unless you choose another plan." };
+/** An allowlist, never a property test: a missing, unknown or prototype name such as "constructor" is a build reason. */
+export const paywallReason = (raw: string | string[] | null | undefined): PaywallReason => {
+  const one = Array.isArray(raw) ? raw[0] : raw;
+  return REASONS.find(x => x === one) ?? "build";
+};
+
 /** The monthly Pro builds are the server's own number when it has reported one, so the screen never contradicts the limit that is enforced. */
 const perksFor = (monthlyBuilds: number | null | undefined) => [`${monthlyBuilds ?? PRO_MONTHLY_BUILDS} Study Builds every month`, "Unlimited courses", "Unlimited timed mock exams"];
 
 export default function Paywall() {
   const { reason } = useLocalSearchParams<{ reason?: string }>();
-  const r = (reason && reason in HEAD ? reason : "build") as PaywallReason;
+  const r = paywallReason(reason);
   const { store, state, now } = useApp();
   const [products, setProducts] = useState<StoreProduct[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -70,15 +85,31 @@ export default function Paywall() {
   };
 
   const find = (sku: string) => products?.find(p => p.sku === sku);
-  const showBoost = r === "build" || r === "pro-exhausted" || r === "server-limit";
-  const head = HEAD[r];
+  const showBoost = needsAccount(r);
+  // A phone count is not proof of a student's allowance. Until the account is known, this screen claims nothing
+  // about the allowance and sells nothing: it offers the sign in control first, on every entry path.
+  const signedIn = !!state.user;
+  const accountFirst = !signedIn && needsAccount(r);
+  // This screen can also be opened on purpose (Settings, SEE PRO). In that case the free allowance is not used
+  // up, so it must not say that it is. Pro gets its own honest heading before any free allowance words.
+  const freeLeft = Math.max(0, FREE_BUILDS_PER_MONTH - counterNow(state.counter, now).builds);
+  const boostsLeft = state.entitlement.boosts;
+  const head = accountFirst
+    ? { title: "Sign in first", body: "Your free Study Builds and your plan belong to your account. Finale cannot show your plan, or sell you one, until it knows who you are." }
+    : nowPro && planCovers(r)
+      ? PRO_ACTIVE
+      : r === "build" && freeLeft > 0
+        ? { title: "Finale Pro", body: `You still have ${freeLeft} free Study Build${freeLeft === 1 ? "" : "s"} left this month. Pro adds more Study Builds, unlimited courses and unlimited timed mock exams. Nothing is charged unless you choose a plan.` }
+        : HEAD[r];
 
   return (
     <Screen backLabel="NOT NOW">
-      <Kicker>FINALE PRO</Kicker>
+      <Kicker>{accountFirst ? "YOUR PLAN" : "FINALE PRO"}</Kicker>
       <H1>{head.title}</H1>
       <Body>{head.body}</Body>
+      {accountFirst ? <SignIn onDone={() => undefined} why={`Sign in with ${signInProvider()}. Your plan and your free Study Builds belong to your account.`} /> : null}
       <View style={{ gap: 6 }}>{perksFor(state.serverLimits?.monthlyBuilds).map(p => <Text key={p} style={{ color: C.white, fontSize: 15 }}>✓  {p}</Text>)}</View>
+      {r === "build" && !nowPro && !accountFirst && freeLeft === 0 && boostsLeft > 0 ? <Note tone="info">{`You have ${boostsLeft} Boost build${boostsLeft === 1 ? "" : "s"} left, so your next Study Build is already covered.`}</Note> : null}
 
       {done ? <Note tone="good" title="YOU'RE IN">Thank you. Your purchase is active.</Note> : null}
       {!products && !problem ? <Spinner /> : null}
@@ -90,9 +121,10 @@ export default function Paywall() {
         </>
       ) : null}
 
-      {products ? (
+      {products && !accountFirst ? (
         <>
-          {[PLAN_ANNUAL, PLAN_MONTHLY].map(sku => {
+          {/* Pro already covers these reasons, so no plan, price or purchase button is shown to it. */}
+          {!nowPro ? [PLAN_ANNUAL, PLAN_MONTHLY].map(sku => {
             const p = find(sku);
             if (!p) return null;
             const annual = sku === PLAN_ANNUAL;
@@ -103,7 +135,7 @@ export default function Paywall() {
                 <Btn label={annual && p.trial ? "START FREE TRIAL" : "CHOOSE " + (annual ? "ANNUAL" : "MONTHLY")} kind={annual ? "primary" : "violet"} busy={pending === sku} disabled={!!pending || done} onPress={() => pick(sku)} />
               </Card>
             );
-          })}
+          }) : null}
           {showBoost && find(BOOST_TEN) ? (
             <Card title="FINALS BOOST" accent={C.green}>
               <Text style={{ color: C.white, fontSize: 26, fontWeight: "900" }}>{find(BOOST_TEN)!.price}</Text>
@@ -115,7 +147,7 @@ export default function Paywall() {
       ) : null}
 
       {msg ? <Note tone="info">{msg}</Note> : null}
-      {iapAvailable() ? <Btn kind="ghost" label="RESTORE PURCHASES" busy={pending === "restore"} disabled={!!pending} onPress={doRestore} /> : null}
+      {iapAvailable() && !accountFirst ? <Btn kind="ghost" label="RESTORE PURCHASES" busy={pending === "restore"} disabled={!!pending} onPress={doRestore} /> : null}
       {state.serverLimits ? <Body>{`Monthly server limits, as Finale's server reports them: ${state.serverLimits.monthlySyllabuses} syllabus readings, ${state.serverLimits.monthlyAsks} tutor asks, and ${state.serverLimits.monthlyTranscribeCeiling} transcription minutes at most on any plan. They refill each month.`}</Body> : null}
       <Label>SUBSCRIPTION TERMS</Label>
       <Body>Subscriptions renew automatically unless cancelled at least 24 hours before the end of the current period. {Platform.OS === "android" ? "Payment is charged to your Google Play account. Manage or cancel any time in Google Play, under Payments and subscriptions." : "Payment is charged to your Apple ID. Manage or cancel any time in Settings, then Apple ID, then Subscriptions."} Studying material you've already built is always free.</Body>

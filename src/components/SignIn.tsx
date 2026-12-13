@@ -4,6 +4,9 @@ import { useStore } from "../state/AppProvider";
 import { googleSupported } from "../services/googleAuth";
 import { Btn, Note } from "./ui";
 
+/** The one account on this platform: Apple on iPhone and iPad, Google on Android. */
+export const signInProvider = (): "Apple" | "Google" => (Platform.OS === "ios" ? "Apple" : "Google");
+
 /** Sign in before the first Study Build: Apple on iPhone and iPad, Google on Android. It is the only account. */
 export function SignIn({ onDone, why }: { onDone: () => void; why?: string }) {
   const store = useStore();

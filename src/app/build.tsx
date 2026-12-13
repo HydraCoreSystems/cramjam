@@ -127,7 +127,7 @@ export default function Build() {
       <Note tone="info" title="WHERE YOUR MATERIAL GOES">To make your study set, the text of your material is sent to Finale's AI service. Finale keeps a durable server request record with the generated study set for 7 days so the same request can be retried. A separate content cache lasts up to 30 minutes. Monthly usage counts are stored separately. Files you pick for reading and audio you record or pick for transcription are uploaded temporarily to Finale's server for that one job and Finale attempts to delete the uploads after processing. Failed or abandoned uploads can remain until cleanup.</Note>
       {capped.truncated ? <Note tone="warn">Your material is {capped.originalLength.toLocaleString()} characters. Finale uses the first {capped.text.length.toLocaleString()}. Split the rest into a second build.</Note> : null}
       {msg ? <Note tone={msg.tone} title={msg.tone === "bad" ? "THIS BUILD DID NOT FINISH" : undefined}>{msg.text}</Note> : null}
-      {needSignIn ? <SignIn why="Reading PDFs and recordings and making study sets happens on Finale's server, which needs your account first. Pasted text, photos and the sample class need no sign in." onDone={() => {
+      {needSignIn ? <SignIn why="Making a study set happens on Finale's server, which needs your account first. Reading a photo or pasted text on this device needs no sign in, but making the set from it does." onDone={() => {
         const job = pending.current; pending.current = null;
         const snap = buildJob.current; buildJob.current = null;
         setNeedSignIn(false); setMsg(null);

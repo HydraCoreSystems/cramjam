@@ -80,6 +80,31 @@ describe("the paywall gate inside the wired state layer", () => {
     expect(h.store.getState().counter.builds).toBe(5);
   });
 
+  it("a signed out phone is asked to sign in before any paywall, even with a spent count on the device", async () => {
+    const h = harness({ signedIn: false });
+    await h.store.init();
+    h.store.getState().counter = { month: "2026-11", builds: 5, courses: 0, mocks: 0 };
+    const m = material("cold stranger");
+    const out = await h.store.runBuild({ text: m, courseId: null });
+    expect(out.status).toBe("needs-signin"); // the phone does not know whose allowance a signed out count is
+    expect(h.buildCalls).toHaveLength(0);
+    expect(h.store.getState().counter.builds).toBe(5);
+    await h.store.signIn();
+    expect((await h.store.runBuild({ text: m, courseId: null })).status).toBe("paywall"); // now the gate may speak
+  });
+
+  it("a signed out stranger with a free build left spends nothing on the way to the sign in control, then builds", async () => {
+    const h = harness({ signedIn: false });
+    await h.store.init();
+    const m = material("first win");
+    expect((await h.store.runBuild({ text: m, courseId: null })).status).toBe("needs-signin");
+    expect(h.buildCalls).toHaveLength(0);
+    expect(h.store.getState().counter.builds).toBe(0);
+    await h.store.signIn();
+    expect((await h.store.runBuild({ text: m, courseId: null })).status).toBe("ok");
+    expect(h.store.getState().counter.builds).toBe(1);
+  });
+
   it("opens on the third course and not on the first two", async () => {
     const h = harness();
     await h.store.init();
