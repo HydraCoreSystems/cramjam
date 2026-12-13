@@ -42,9 +42,10 @@ export default function Settings() {
       <Label>YOUR PLAN</Label>
       <Body color={C.white}>{a.text}</Body>
       <Row wrap>
-        {!a.pro ? <Btn small label="SEE PRO" onPress={() => router.push({ pathname: "/paywall", params: { reason: "build" } })} /> : null}
+        {!a.pro && state.user ? <Btn small label="SEE PRO" onPress={() => router.push({ pathname: "/paywall", params: { reason: "build" } })} /> : null}
         {iapAvailable() ? <Btn small kind="ghost" label="RESTORE PURCHASES" onPress={doRestore} /> : null}
       </Row>
+      {!a.pro && !state.user ? <Body>Sign in below to see the Pro plans. Finale shows a plan to the account that owns it.</Body> : null}
 
       <Label>{"SIGN IN WITH " + accountProvider().toUpperCase()}</Label>
       {state.user ? (

@@ -499,12 +499,15 @@ export class AppStore {
       const legacy = this.s.builds[hash.slice(0, 12)];
       const hit = this.s.builds[id] ?? (legacy && legacy.courseId === courseId ? legacy : undefined);
       if (hit && !job) return { status: "cached", build: hit };
+      // The account comes first. A signed out phone cannot know the student's allowance, so it must not be told
+      // the allowance is spent. The gate is asked again with the account in place, and a free build that is
+      // still allowed runs straight after signing in.
+      if (!signedIn) { this.d.track?.("needs_signin"); return { status: "needs-signin" }; }
       const gate = this.buildGate();
       if (!retry && !gate.allowed) {
         this.d.track?.("paywall_shown", gate.reason);
         return { status: "paywall", reason: gate.reason };
       }
-      if (!signedIn) { this.d.track?.("needs_signin"); return { status: "needs-signin" }; }
       if (!job) {
         job = { requestId: await this.d.sha256(JSON.stringify([key, this.d.newId(), now])), id, fingerprint: hash, courseId, examDate, startedAt: now, userId: this.s.user?.id ?? null };
         pending[key] = job;

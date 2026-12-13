@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { Card } from "../components/Card";
 import { openPaywall } from "../components/Paywall";
+import { SignIn, signInProvider } from "../components/SignIn";
 import { Badge, Body, Btn, Empty, Kicker, Label, Note, Ring, Screen, Spinner, Sticker } from "../components/ui";
 import { countdownLabel, formatDay, formatTime } from "../core/dates";
 import { finalsBlocks, gradeMath } from "../core/plan";
@@ -207,9 +208,23 @@ export default function Home() {
         </>
       ) : null}
 
-      <Pressable onPress={() => (allowance.pro ? router.push("/settings") : openPaywall("build"))}>
-        <Text style={[s.allow, allowance.low && { color: C.yellow }]}>{allowance.text.toUpperCase()}</Text>
-      </Pressable>
+      {/* The allowance line opens the paywall only when the free allowance is actually spent, and only when the
+          account is known. A student who still has a free build must reach that build without a paywall in the way.
+          A signed out phone cannot know whose allowance a device count is, so it gets the sign in control first. */}
+      {allowance.pro ? (
+        <Pressable onPress={() => router.push("/settings")}>
+          <Text style={[s.allow, allowance.low && { color: C.yellow }]}>{allowance.text.toUpperCase()}</Text>
+        </Pressable>
+      ) : allowance.low && state.user ? (
+        <Pressable onPress={() => openPaywall("build")}>
+          <Text style={[s.allow, { color: C.yellow }]}>{allowance.text.toUpperCase()}</Text>
+        </Pressable>
+      ) : (
+        <Text style={s.allow}>{allowance.text.toUpperCase()}</Text>
+      )}
+      {!allowance.pro && allowance.low && !state.user ? (
+        <SignIn onDone={() => undefined} why={`Sign in with ${signInProvider()} first. Your free Study Builds and your plan belong to your account, so Finale needs to know who you are.`} />
+      ) : null}
     </Screen>
   );
 }

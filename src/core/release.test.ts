@@ -19,6 +19,14 @@ describe("release hygiene in the shipped source", () => {
     expect(termsUrl("ios")).toBe(APPLE_TERMS_URL);
     expect(termsUrl("web")).toBeNull();
   });
+  it("writes no price of its own: every price comes from the store", () => {
+    for (const f of shipped) {
+      const code = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+      // A price has a currency symbol (or code) and cents, as a store display price does. "$1" is a regex capture.
+      expect(code, f).not.toMatch(/[$\u20ac\u00a3]\s?\d[\d.,]*[.,]\d{2}/);
+      expect(code, f).not.toMatch(/\b(USD|EUR|GBP)\b\s?\d[\d.,]*[.,]\d{2}/);
+    }
+  });
   it("the only keep awake use is the screen flag on the focus timer", () => {
     const users = shipped.filter(f => /expo-keep-awake/.test(readFileSync(f, "utf8"))).map(f => f.split("/src/")[1]);
     expect(users).toEqual(["app/focus.tsx"]);
