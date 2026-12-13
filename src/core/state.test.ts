@@ -179,8 +179,14 @@ describe("sign in, honest failures, and spending only on success", () => {
   it("a server allowance limit opens the paywall and spends nothing", async () => {
     const h = harness({ api: { build: async () => { throw new ApiError("limit", "x", 429); } } });
     await h.store.init();
-    expect(await h.store.runBuild({ text: material("lim"), courseId: null })).toEqual({ status: "paywall", reason: "server-limit" });
+    expect(await h.store.runBuild({ text: material("lim"), courseId: null })).toEqual({ status: "paywall", reason: "server-build-limit" });
     expect(h.store.getState().counter.builds).toBe(0);
+  });
+
+  it("a tutor ask limit is its own reason, never the Study Build one", async () => {
+    const h = harness({ api: { ask: async () => { throw new ApiError("limit", "x", 402); } } });
+    await h.store.init();
+    expect(await h.store.ask("tutor", { text: "What makes ATP?", courseId: null })).toEqual({ status: "paywall", reason: "server-ask-limit" });
   });
 
   it("sends the contract body: fingerprint, text, courseName, courseId, examDate", async () => {

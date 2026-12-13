@@ -18,11 +18,12 @@ const HEAD: Record<PaywallReason, { title: string; body: string }> = {
   "pro-exhausted": { title: "You've used this month's builds", body: "A Finals Boost adds more Study Builds right now, and they never expire. Everything you've already built stays free." },
   course: { title: "Your two free courses are used", body: "Pro adds every class you take. Your two free courses refill when a new month starts. Reading a syllabus never uses a Study Build, and your courses stay yours." },
   mock: { title: "You've used this month's free mock exams", body: "Your free mock exams refill next month. Pro gives you as many timed mock exams as you want. Your report cards stay in your history." },
-  "server-limit": { title: "You've reached an allowance", body: "Your allowance for now is used. Pro raises it, and a Finals Boost adds Study Builds that never expire." },
+  "server-build-limit": { title: "You've reached this month's Study Build limit", body: `Finale's server says this month's Study Builds on your account are used. Free includes ${FREE_BUILDS_PER_MONTH} Study Builds a month and Pro includes ${PRO_MONTHLY_BUILDS}. They refill when a new month starts. Everything you've already built stays yours.` },
+  "server-ask-limit": { title: "You've reached this month's tutor asks", body: "Finale's server says this month's tutor asks are used. They refill when a new month starts. Pro and a Finals Boost do not add tutor asks, so nothing here can raise this limit. Everything you've already built stays yours." },
 };
-const REASONS: readonly PaywallReason[] = ["build", "pro-exhausted", "course", "mock", "server-limit"];
+const REASONS: readonly PaywallReason[] = ["build", "pro-exhausted", "course", "mock", "server-build-limit", "server-ask-limit"];
 /** The reasons that stand on a device count, so the account must be known first. */
-const needsAccount = (r: PaywallReason) => r === "build" || r === "pro-exhausted" || r === "server-limit";
+const needsAccount = (r: PaywallReason) => r === "build" || r === "pro-exhausted" || r === "server-build-limit" || r === "server-ask-limit";
 /** These reasons stand on the free allowance, which an active plan already covers. */
 const planCovers = (r: PaywallReason) => r === "build" || r === "course" || r === "mock";
 /** The one heading an active plan gets, so no reason can tell Pro that a free allowance ran out. */
@@ -85,11 +86,18 @@ export default function Paywall() {
   };
 
   const find = (sku: string) => products?.find(p => p.sku === sku);
-  const showBoost = needsAccount(r);
+  // Only a local build limit can draw a Boost next: the gate spends the free or Pro allowance first, so after a
+  // server refusal on an allowance this phone still shows, and for tutor asks, a Boost pack remedies nothing.
+  const showBoost = r === "build" || r === "pro-exhausted";
+  const askLimit = r === "server-ask-limit";
   // A phone count is not proof of a student's allowance. Until the account is known, this screen claims nothing
   // about the allowance and sells nothing: it offers the sign in control first, on every entry path.
   const signedIn = !!state.user;
   const accountFirst = !signedIn && needsAccount(r);
+  // The catalog spinner and its failure words belong only where a card could actually appear. A screen that can
+  // sell nothing (sign in first, a tutor ask limit, or Pro with no Boost on offer) must not imply prices are only
+  // temporarily unavailable, because retrying can never reveal a remedy there.
+  const offersPurchase = !done && !accountFirst && !askLimit && (!nowPro || showBoost);
   // This screen can also be opened on purpose (Settings, SEE PRO). In that case the free allowance is not used
   // up, so it must not say that it is. Pro gets its own honest heading before any free allowance words.
   const freeLeft = Math.max(0, FREE_BUILDS_PER_MONTH - counterNow(state.counter, now).builds);
@@ -100,7 +108,13 @@ export default function Paywall() {
       ? PRO_ACTIVE
       : r === "build" && freeLeft > 0
         ? { title: "Finale Pro", body: `You still have ${freeLeft} free Study Build${freeLeft === 1 ? "" : "s"} left this month. Pro adds more Study Builds, unlimited courses and unlimited timed mock exams. Nothing is charged unless you choose a plan.` }
-        : HEAD[r];
+        : r === "server-build-limit" && nowPro && !startPro
+          ? PRO_ACTIVE
+          : r === "server-build-limit"
+          ? { title: HEAD[r].title, body: nowPro
+              ? `Finale's server says this month's Pro Study Builds on your account are used. Pro includes ${state.serverLimits?.monthlyBuilds ?? PRO_MONTHLY_BUILDS} Study Builds a month, and they refill when a new month starts. Everything you've already built stays yours.`
+              : `Finale's server says this month's free Study Builds on your account are used. Free includes ${FREE_BUILDS_PER_MONTH} Study Builds a month and Pro includes ${state.serverLimits?.monthlyBuilds ?? PRO_MONTHLY_BUILDS}. Your free Study Builds refill when a new month starts. Everything you've already built stays yours.` }
+          : HEAD[r];
 
   return (
     <Screen backLabel="NOT NOW">
@@ -108,20 +122,20 @@ export default function Paywall() {
       <H1>{head.title}</H1>
       <Body>{head.body}</Body>
       {accountFirst ? <SignIn onDone={() => undefined} why={`Sign in with ${signInProvider()}. Your plan and your free Study Builds belong to your account.`} /> : null}
-      <View style={{ gap: 6 }}>{perksFor(state.serverLimits?.monthlyBuilds).map(p => <Text key={p} style={{ color: C.white, fontSize: 15 }}>✓  {p}</Text>)}</View>
+      {askLimit ? null : <View style={{ gap: 6 }}>{perksFor(state.serverLimits?.monthlyBuilds).map(p => <Text key={p} style={{ color: C.white, fontSize: 15 }}>✓  {p}</Text>)}</View>}
       {r === "build" && !nowPro && !accountFirst && freeLeft === 0 && boostsLeft > 0 ? <Note tone="info">{`You have ${boostsLeft} Boost build${boostsLeft === 1 ? "" : "s"} left, so your next Study Build is already covered.`}</Note> : null}
 
       {done ? <Note tone="good" title="YOU'RE IN">Thank you. Your purchase is active.</Note> : null}
-      {!products && !problem ? <Spinner /> : null}
-      {problem === "platform" ? <Note tone="warn" title="PURCHASES ARE ON IPHONE AND IPAD">Subscriptions and Boost packs are sold in the iOS app. Everything you've already built keeps working here.</Note> : null}
-      {problem === "store" ? (
+      {offersPurchase && !products && !problem ? <Spinner /> : null}
+      {offersPurchase && problem === "platform" ? <Note tone="warn" title="PURCHASES ARE ON IPHONE AND IPAD">Subscriptions and Boost packs are sold in the iOS app. Everything you've already built keeps working here.</Note> : null}
+      {offersPurchase && problem === "store" ? (
         <>
           <Note tone="bad" title={"CAN'T REACH " + storeName().toUpperCase()}>Prices can't be shown and nothing can be bought right now. Nothing was charged. Check your connection and try again.</Note>
           <Btn label="TRY AGAIN" onPress={load} />
         </>
       ) : null}
 
-      {products && !accountFirst ? (
+      {products && !accountFirst && !askLimit ? (
         <>
           {/* Pro already covers these reasons, so no plan, price or purchase button is shown to it. */}
           {!nowPro ? [PLAN_ANNUAL, PLAN_MONTHLY].map(sku => {

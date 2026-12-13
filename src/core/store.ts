@@ -128,7 +128,7 @@ const ACTIVITY_KEEP_DAYS = 400;
 
 // Result types ---------------------------------------------------------------
 
-export type PaywallReason = "build" | "course" | "mock" | "pro-exhausted" | "server-limit";
+export type PaywallReason = "build" | "course" | "mock" | "pro-exhausted" | "server-build-limit" | "server-ask-limit";
 export type BuildGateResult =
   | { allowed: true; source: "free" | "pro" | "boost" }
   | { allowed: false; reason: "build" | "pro-exhausted" };
@@ -543,7 +543,7 @@ export class AppStore {
           delete pending[key];
           await this.savePendingBuilds(pending);
         }
-        if (e instanceof ApiError && e.kind === "limit") { this.d.track?.("paywall_shown", "server-limit"); return { status: "paywall", reason: "server-limit" }; }
+        if (e instanceof ApiError && e.kind === "limit") { this.d.track?.("paywall_shown", "server-build-limit"); return { status: "paywall", reason: "server-build-limit" }; }
         if (e instanceof ApiError && e.kind === "unauthorized") { this.d.track?.("needs_signin", "expired"); return { status: "needs-signin" }; }
         this.d.track?.("build_failed", e instanceof ApiError ? e.kind : "error");
         return { status: "error", message: describeApiError(e, "build") };
@@ -940,7 +940,7 @@ export class AppStore {
       const r = await this.d.api.ask({ mode, question, chunks });
       return { status: "ok", answer: r.answer, pointers: r.sourcePointers };
     } catch (e) {
-      if (e instanceof ApiError && e.kind === "limit") return { status: "paywall", reason: "server-limit" };
+      if (e instanceof ApiError && e.kind === "limit") return { status: "paywall", reason: "server-ask-limit" };
       return { status: "error", message: describeApiError(e, "ask") };
     }
   }

@@ -231,7 +231,9 @@ export default function Mock() {
         <>
           <Label>LENGTH</Label>
           <Body>{`Your question bank for this scope holds ${bank.length} question${bank.length === 1 ? "" : "s"}. A mock cannot be longer than the bank, and questions from recent mocks are used last.`}</Body>
-          <Row wrap>{MOCK_LENGTHS.map(n => <Chip key={n} label={`${Math.min(n, bank.length)} QUESTIONS`}  selected={Math.min(length, bank.length) === Math.min(n, bank.length)} onPress={() => setLength(n)} />)}</Row>
+          {/* A short bank caps several lengths to the same number. Show each capped length once, so the
+              student never sees two chips with the same words. */}
+          <Row wrap>{[...new Set(MOCK_LENGTHS.map(n => Math.min(n, bank.length)))].map(n => <Chip key={n} label={`${n} QUESTIONS`} selected={Math.min(length, bank.length) === n} onPress={() => setLength(n)} />)}</Row>
           <Label>DIFFICULTY</Label>
           <Row wrap>{(["easy", "mixed", "hard"] as MockDifficulty[]).map(d => <Chip key={d} label={d.toUpperCase()} selected={difficulty === d} onPress={() => setDifficulty(d)} />)}</Row>
           <Body>{`${Math.min(length, bank.length)} questions, ${mmss(Math.min(length, bank.length) * SECONDS_PER_QUESTION[difficulty])} on the clock.`}</Body>
