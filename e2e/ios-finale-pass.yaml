@@ -1,0 +1,301 @@
+appId: com.gatheringmoss.cramjam
+---
+# Finale 1.0.0 build 21, iOS Simulator store frames. Everything here is a door a
+# student can walk through with no account: the first run tour, a course added by
+# hand (the app's own NO SIGN IN door), its exam plan, and the bundled sample class
+# the app labels as a sample on every screen it touches. No sign in, no server call,
+# no paywall, no injected or seeded data, no screenshot mode, no typed prices.
+# The one course and exam are typed through the ordinary interface, the way a
+# student types them; the desk opens and judges every frame before anything ships.
+#
+# Labels read from the cycle 7 source, not guessed:
+#   welcome.tsx      kicker is one string, "HOW FINALE WORKS, 1 OF 5"; SKIP only
+#                    renders after step 1, so NEXT comes first, then SKIP.
+#   tourCopy.ts      five screens, button NEXT, last START.
+#   index.tsx        empty home START WITH YOUR SYLLABUS / ADD A SYLLABUS; TRY A
+#                    SAMPLE CLASS only exists once a real course exists and no
+#                    study set does, which is why the sample comes after the save.
+#   course.tsx       SYLLABUS FIRST, ADD THE DATES BY HAND INSTEAD (NO SIGN IN) at
+#                    the foot, CONFIRM YOUR COURSE, COURSE NAME field with
+#                    placeholder "BIO 201 Cell Biology", SAVE THIS COURSE.
+#   DraftEditor.tsx  "+ EXAM"; a new exam is blank (label "", date null, weight
+#                    null, include true) with placeholders "Name", "YYYY-MM-DD"
+#                    (numbers and punctuation keyboard) and "% of grade"
+#                    (decimal pad). draftProblems only refuses a blank course
+#                    name, an unreadable date, or a weight outside 0 to 100.
+#   courses/[id].tsx COURSE, small PLAN and MOCK buttons, COUNTDOWNS.
+#   plan.tsx         EXAM PLAN, "Day by day", WHAT'S AT STAKE, THE DAYS AHEAD.
+#   sample.ts        sample set holds exactly 4 cards and 3 questions, so the
+#                    chip reads CARDS 4 and a sample mock is QUESTION 1 OF 3.
+#   builds/[id].tsx  SAMPLE STUDY SET, REVIEW THESE CARDS.
+#   review.tsx       CARD 1 OF 4, SHOW ANSWER, then HOW DID THAT GO?
+#   mock.tsx         TIMED MOCK EXAM, START THE CLOCK. A mock scoped to the real
+#                    course would have an empty bank, so the optional mock goes
+#                    through the sample class, whose bank is real sample content
+#                    and which spends no allowance (store.ts startMock).
+#
+# Maestro text selectors are whole label regexes, so + and parentheses are escaped.
+# Single line inputs are tapped by their unique placeholder, never a shared label,
+# and there is no hideKeyboard anywhere: it failed on a decimal pad in a proved
+# iOS pass. Return blurs a single line field; after the decimal pad the flow taps
+# the Name input again (its hint stays in the tree) and presses Return there.
+# Navigation taps skip Maestro's settle wait, which has hung on this runner class
+# before; the bounded wait after each tap asserts the real state instead.
+#
+# __EXAM_DATE__ is replaced by e2e/ios-run.sh with the date 21 days after the run,
+# in the YYYY-MM-DD form parseItemDate accepts. 21 days keeps the exam out of the
+# 72 hour Finals Mode window, inside the home countdown window, and gives the
+# exam plan real days ahead whenever this runs. Nothing is hard coded to go stale.
+#
+# Eleven core frames, each captured before the next risky tap, plus two optional
+# mock frames at the end. The mock block is guarded by what is actually on screen,
+# so a missed control there cannot fail the pass or leave a mislabeled frame.
+
+- launchApp:
+    clearState: true
+# A brand new device opens the tour by itself once state is ready (showTour).
+- extendedWaitUntil:
+    visible: "HOW FINALE WORKS, 1 OF 5"
+    timeout: 90000
+- takeScreenshot: shot-01-tour
+- tapOn:
+    text: "NEXT"
+    waitToSettleTimeoutMs: 0
+- extendedWaitUntil:
+    visible: "HOW FINALE WORKS, 2 OF 5"
+    timeout: 20000
+- tapOn:
+    text: "SKIP"
+    waitToSettleTimeoutMs: 0
+
+# Early home, before anything is typed: the empty state a new student lands on.
+- extendedWaitUntil:
+    visible: "START WITH YOUR SYLLABUS"
+    timeout: 30000
+- takeScreenshot: shot-02-home-start
+- tapOn:
+    text: "ADD A SYLLABUS"
+    waitToSettleTimeoutMs: 0
+- extendedWaitUntil:
+    visible: "SYLLABUS FIRST"
+    timeout: 20000
+- takeScreenshot: shot-03-syllabus
+
+# The by hand door sits at the foot of a long screen. It needs no account and
+# makes no server call: byHand opens an honest empty draft.
+- scrollUntilVisible:
+    element:
+      text: "ADD THE DATES BY HAND INSTEAD \\(NO SIGN IN\\)"
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- tapOn:
+    text: "ADD THE DATES BY HAND INSTEAD \\(NO SIGN IN\\)"
+    waitToSettleTimeoutMs: 0
+- extendedWaitUntil:
+    visible: "CONFIRM YOUR COURSE"
+    timeout: 20000
+
+# Course name by its placeholder. The COURSE NAME words are a separate label.
+- tapOn: "BIO 201 Cell Biology"
+- inputText: "HIST 210 World History"
+- pressKey: Enter
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      text: "\\+ EXAM"
+    direction: DOWN
+    timeout: 60000
+    centerElement: true
+- tapOn:
+    text: "\\+ EXAM"
+    waitToSettleTimeoutMs: 0
+- scrollUntilVisible:
+    element:
+      text: "Name"
+    direction: DOWN
+    timeout: 60000
+    centerElement: true
+- tapOn: "Name"
+- inputText: "Midterm exam"
+- pressKey: Enter
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      text: "YYYY-MM-DD"
+    direction: DOWN
+    timeout: 60000
+    centerElement: true
+- tapOn: "YYYY-MM-DD"
+- inputText: "__EXAM_DATE__"
+- pressKey: Enter
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      text: "% of grade"
+    direction: DOWN
+    timeout: 60000
+    centerElement: true
+- tapOn: "% of grade"
+- inputText: "30"
+# Decimal pad has no dismiss. Tap the Name input for a text keyboard, then Return.
+- tapOn: "Name"
+- pressKey: Enter
+- waitForAnimationToEnd
+
+# The check screen, filled, captured before the save. Back to the top so the
+# course and the exam card are the frame, not the empty groups below them.
+- scrollUntilVisible:
+    element:
+      text: "CONFIRM YOUR COURSE"
+    direction: UP
+    timeout: 60000
+- assertVisible: "Check every item"
+- takeScreenshot: shot-04-confirm-course
+- scrollUntilVisible:
+    element:
+      text: "SAVE THIS COURSE"
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- tapOn:
+    text: "SAVE THIS COURSE"
+    waitToSettleTimeoutMs: 0
+
+# Saving a dated course is the first moment there is a reminder to schedule, so
+# iOS may raise the notification prompt here (notifications.ts permitted). It is
+# asynchronous and may not appear at all; both steps are bounded and optional.
+# The exam is 21 days out, so allowing it puts no banner in any frame.
+- extendedWaitUntil:
+    visible: "Allow"
+    timeout: 10000
+    optional: true
+- tapOn:
+    text: "Allow"
+    waitToSettleTimeoutMs: 0
+    optional: true
+- extendedWaitUntil:
+    visible: "COUNTDOWNS"
+    timeout: 30000
+- takeScreenshot: shot-05-course
+
+- tapOn:
+    text: "PLAN"
+    waitToSettleTimeoutMs: 0
+- extendedWaitUntil:
+    visible: "EXAM PLAN"
+    timeout: 20000
+- assertVisible: "Day by day"
+- takeScreenshot: shot-06-exam-plan
+
+# Relaunch rather than walk the stack back: this also proves the course survived
+# a restart, and home is the countdown a student opens the app to.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: "MIDTERM EXAM"
+    timeout: 60000
+- takeScreenshot: shot-07-home-countdown
+
+# The bundled sample, offered on home because no study set exists yet. It needs
+# no account, calls no server, and is labeled a sample everywhere.
+- scrollUntilVisible:
+    element:
+      text: "TRY A SAMPLE CLASS"
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- tapOn:
+    text: "TRY A SAMPLE CLASS"
+    waitToSettleTimeoutMs: 0
+- extendedWaitUntil:
+    visible: "SAMPLE STUDY SET"
+    timeout: 20000
+- takeScreenshot: shot-08-sample-summary
+- tapOn:
+    text: "CARDS 4"
+    waitToSettleTimeoutMs: 0
+- extendedWaitUntil:
+    visible: "REVIEW THESE CARDS"
+    timeout: 20000
+- takeScreenshot: shot-09-sample-cards
+- tapOn:
+    text: "REVIEW THESE CARDS"
+    waitToSettleTimeoutMs: 0
+- extendedWaitUntil:
+    visible: "CARD 1 OF 4"
+    timeout: 20000
+- takeScreenshot: shot-10-review-card
+- tapOn:
+    text: "SHOW ANSWER"
+    waitToSettleTimeoutMs: 0
+- extendedWaitUntil:
+    visible: "HOW DID THAT GO\\?"
+    timeout: 20000
+- takeScreenshot: shot-11-review-answer
+
+# Optional mock frames. Guarded at every door by what is on screen, so a miss
+# here ends the flow with the eleven core frames kept and no frame mislabeled.
+# The clock ticks once a second on the question screen, so its tap skips settle
+# and the wait that follows is the assertion.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: "MIDTERM EXAM"
+    timeout: 60000
+    optional: true
+- scrollUntilVisible:
+    element:
+      text: "Sample class: Intro Biology"
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+    optional: true
+- runFlow:
+    when:
+      visible: "Sample class: Intro Biology"
+    commands:
+      - tapOn:
+          text: "Sample class: Intro Biology"
+          waitToSettleTimeoutMs: 0
+          optional: true
+      - extendedWaitUntil:
+          visible: "MOCK"
+          timeout: 20000
+          optional: true
+      - runFlow:
+          when:
+            visible: "MOCK"
+          commands:
+            - tapOn:
+                text: "MOCK"
+                waitToSettleTimeoutMs: 0
+                optional: true
+            - extendedWaitUntil:
+                visible: "TIMED MOCK EXAM"
+                timeout: 20000
+                optional: true
+            - scrollUntilVisible:
+                element:
+                  text: "START THE CLOCK"
+                direction: DOWN
+                timeout: 60000
+                optional: true
+            - runFlow:
+                when:
+                  visible: "START THE CLOCK"
+                commands:
+                  - takeScreenshot: shot-12-mock-setup
+                  - tapOn:
+                      text: "START THE CLOCK"
+                      waitToSettleTimeoutMs: 0
+                      optional: true
+                  - extendedWaitUntil:
+                      visible: "QUESTION 1 OF 3"
+                      timeout: 20000
+                      optional: true
+                  - runFlow:
+                      when:
+                        visible: "QUESTION 1 OF 3"
+                      commands:
+                        - takeScreenshot: shot-13-mock-question
