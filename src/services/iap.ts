@@ -1,6 +1,6 @@
 import { Platform } from "react-native";
 import type { Purchase } from "expo-iap";
-import { BOOST_TEN, PLAN_ANNUAL, PLAN_MONTHLY, SUBSCRIPTION_SKUS, ActiveSubLike, OfferLike, PurchaseLike, canSell, pickAndroidOffer, trialLengthText, hasFreeTrialPhase } from "../core/entitlement";
+import { BOOST_TEN, PLAN_ANNUAL, PLAN_MONTHLY, SUBSCRIPTION_SKUS, ActiveSubLike, OfferLike, PurchaseLike, canSell, pickAndroidOffer, trialLengthText, iosTrialLengthText, hasFreeTrialPhase } from "../core/entitlement";
 
 type Iap = typeof import("expo-iap");
 let loaded: Iap | null = null;
@@ -30,13 +30,22 @@ export async function loadCatalog(): Promise<StoreProduct[]> {
     iap().fetchProducts({ skus: [...SUBSCRIPTION_SKUS], type: "subs" }),
     iap().fetchProducts({ skus: [BOOST_TEN], type: "in-app" }),
   ]);
-  const all = [...(subs ?? []), ...(boost ?? [])] as { id: string; title: string; displayPrice: string; introductoryPricePaymentModeIOS?: string; subscriptionOffers?: OfferLike[] | null }[];
+  const all = [...(subs ?? []), ...(boost ?? [])] as { id: string; title: string; displayPrice: string; introductoryPricePaymentModeIOS?: string; introductoryPriceSubscriptionPeriodIOS?: string; introductoryPriceNumberOfPeriodsIOS?: string; subscriptionGroupIdIOS?: string; subscriptionOffers?: OfferLike[] | null }[];
   for (const p of all) {
     const pick = pickAndroidOffer(p.subscriptionOffers ?? [], p.id);
     if (pick) offerTokens.set(p.id, pick);
   }
   if (!all.length) throw new Error("No products returned");
-  return all.map(p => ({ sku: p.id, title: p.title, price: p.displayPrice, trial: p.id === PLAN_ANNUAL && (p.introductoryPricePaymentModeIOS === "free-trial" || offerTokens.get(p.id)?.trial === true), trialLength: trialLengthText((p.subscriptionOffers ?? []).find(hasFreeTrialPhase)) }));
+  return Promise.all(all.map(async p => {
+    let trial = false; let trialLength: string | null = null;
+    if (p.id === PLAN_ANNUAL && Platform.OS === "ios") {
+      trialLength = iosTrialLengthText(p);
+      // Offer presence is not eligibility. Unknown or ineligible shows no trial claim.
+      if (trialLength && p.subscriptionGroupIdIOS) { try { trial = await iap().isEligibleForIntroOfferIOS(p.subscriptionGroupIdIOS); } catch { trial = false; } }
+      if (!trial) trialLength = null;
+    } else if (p.id === PLAN_ANNUAL) { trial = offerTokens.get(p.id)?.trial === true; trialLength = trial ? trialLengthText((p.subscriptionOffers ?? []).find(hasFreeTrialPhase)) : null; }
+    return { sku: p.id, title: p.title, price: p.displayPrice, trial, trialLength };
+  }));
 }
 
 export async function buy(sku: string): Promise<void> {
