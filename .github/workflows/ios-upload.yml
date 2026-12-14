@@ -1,0 +1,308 @@
+name: iOS Upload Only
+
+# Sends Apple the exact IPA the iOS Build workflow kept and the desk audited. It never builds.
+# It refuses build 12 or below, a commit that does not match, and any bytes whose SHA 256 differs
+# from the audited hash. Signing and upload keys are the repository secrets, named here only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: "Build number of the kept IPA; above 12 and equal to ios.buildNumber in app.json"
+        required: true
+        type: string
+      asc_highest_build:
+        description: "Highest iOS build number App Store Connect already holds for this app, read there before firing. The audited build must be above it"
+        required: true
+        type: string
+      ipa_sha256:
+        description: "SHA 256 of the audited IPA, exactly as the build report recorded it"
+        required: true
+        type: string
+      expected_commit:
+        description: "Full 40 character commit SHA the IPA was built from"
+        required: true
+        type: string
+      build_run_id:
+        description: "Run id of the iOS Build workflow run that made the kept IPA"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  BUNDLE_ID: com.gatheringmoss.cramjam
+
+jobs:
+  upload:
+    runs-on: xcode-27
+    timeout-minutes: 30
+
+    steps:
+      - name: Check every input before anything else
+        env:
+          BUILD_NUMBER: ${{ inputs.build_number }}
+          ASC_HIGHEST_BUILD: ${{ inputs.asc_highest_build }}
+          IPA_SHA256: ${{ inputs.ipa_sha256 }}
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+          RUN_ID: ${{ inputs.build_run_id }}
+        run: |
+          set -euo pipefail
+          case "$BUILD_NUMBER" in
+            ''|*[!0-9]*) echo "::error::build_number must be a positive integer" >&2; exit 1 ;;
+          esac
+          if [ "${#BUILD_NUMBER}" -gt 9 ]; then
+            echo "::error::build_number has too many digits. No real build number does, and shell arithmetic must never overflow past a guard." >&2
+            exit 1
+          fi
+          if [ "$BUILD_NUMBER" -le 12 ]; then
+            echo "::error::Build $BUILD_NUMBER is refused. Build 12 already reached Apple and nothing at or below it may ride again." >&2
+            exit 1
+          fi
+          case "$ASC_HIGHEST_BUILD" in
+            ''|*[!0-9]*) echo "::error::asc_highest_build must be the integer read from App Store Connect before firing" >&2; exit 1 ;;
+          esac
+          if [ "${#ASC_HIGHEST_BUILD}" -gt 9 ]; then
+            echo "::error::asc_highest_build has too many digits. Read App Store Connect again; shell arithmetic must never overflow past a guard." >&2
+            exit 1
+          fi
+          if [ "$ASC_HIGHEST_BUILD" -lt 12 ]; then
+            echo "::error::asc_highest_build $ASC_HIGHEST_BUILD cannot be right. Build 12 reached Apple, so App Store Connect holds at least 12. Read it again." >&2
+            exit 1
+          fi
+          if [ "$BUILD_NUMBER" -le "$ASC_HIGHEST_BUILD" ]; then
+            echo "::error::Build $BUILD_NUMBER is not above the highest build App Store Connect already holds ($ASC_HIGHEST_BUILD). Nothing is uploaded." >&2
+            exit 1
+          fi
+          case "$EXPECTED_COMMIT" in
+            *[!0-9a-f]*) echo "::error::expected_commit must be 40 lowercase hex characters" >&2; exit 1 ;;
+          esac
+          if [ "${#EXPECTED_COMMIT}" -ne 40 ]; then
+            echo "::error::expected_commit must be 40 characters" >&2
+            exit 1
+          fi
+          SHA="$(printf '%s' "$IPA_SHA256" | tr 'A-F' 'a-f')"
+          case "$SHA" in
+            *[!0-9a-f]*) echo "::error::ipa_sha256 must be hex characters only" >&2; exit 1 ;;
+          esac
+          if [ "${#SHA}" -ne 64 ]; then
+            echo "::error::ipa_sha256 must be 64 characters" >&2
+            exit 1
+          fi
+          case "$RUN_ID" in
+            ''|*[!0-9]*) echo "::error::build_run_id must be the numeric run id" >&2; exit 1 ;;
+          esac
+          {
+            echo "IPA_SHA256_NORMALIZED=$SHA"
+            echo "RUN_ID=$RUN_ID"
+            echo "EXPECTED_COMMIT=$EXPECTED_COMMIT"
+            echo "BUILD_NUMBER=$BUILD_NUMBER"
+          } >> "$GITHUB_ENV"
+          echo "Inputs read: build $BUILD_NUMBER, commit $EXPECTED_COMMIT, sha $SHA, run $RUN_ID"
+
+      - name: Checkout the named commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.expected_commit }}
+
+      - name: Refuse a commit or a build number that does not match the app config
+        env:
+          BUILD_NUMBER: ${{ inputs.build_number }}
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+        run: |
+          set -euo pipefail
+          HEAD="$(git rev-parse HEAD)"
+          if [ "$HEAD" != "$EXPECTED_COMMIT" ]; then
+            echo "::error::Checked out $HEAD, not the named commit $EXPECTED_COMMIT" >&2
+            exit 1
+          fi
+          CONFIGURED="$(python3 -c 'import json;print(json.load(open("app.json"))["expo"]["ios"]["buildNumber"])')"
+          if [ "$CONFIGURED" != "$BUILD_NUMBER" ]; then
+            echo "::error::build_number $BUILD_NUMBER does not match ios.buildNumber $CONFIGURED in app.json at $HEAD" >&2
+            exit 1
+          fi
+          echo "Commit $HEAD and build number $BUILD_NUMBER agree with app.json."
+
+      - name: Confirm the named build run made this artifact on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" > "$RUNNER_TEMP/run.json"
+          python3 - "$RUNNER_TEMP/run.json" <<'PY'
+          import json, os, sys
+          run = json.load(open(sys.argv[1]))
+          problems = []
+          if run.get("head_sha") != os.environ["EXPECTED_COMMIT"]:
+              problems.append("run head_sha is %s" % run.get("head_sha"))
+          if run.get("conclusion") != "success":
+              problems.append("run conclusion is %s" % run.get("conclusion"))
+          if run.get("status") != "completed":
+              problems.append("run status is %s" % run.get("status"))
+          path = run.get("path") or ""
+          if not path.endswith(".github/workflows/ios-build.yml"):
+              problems.append("run workflow is %s" % path)
+          if run.get("event") != "workflow_dispatch":
+              problems.append("run event is %s" % run.get("event"))
+          if problems:
+              print("::error::The named run is not the audited build: " + "; ".join(problems))
+              sys.exit(1)
+          print("Run %s is a successful iOS Build on %s." % (run.get("id"), run["head_sha"]))
+          PY
+
+      - name: Confirm the kept artifact exists for this build number
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID/artifacts" > "$RUNNER_TEMP/artifacts.json"
+          python3 - "$RUNNER_TEMP/artifacts.json" <<'PY'
+          import json, os, sys
+          body = json.load(open(sys.argv[1]))
+          want = "finale-ipa-build-" + os.environ["BUILD_NUMBER"]
+          found = [a for a in body.get("artifacts", []) if a.get("name") == want]
+          if not found:
+              names = ", ".join(a.get("name", "?") for a in body.get("artifacts", []))
+              print("::error::No artifact named %s in that run. Artifacts found: %s" % (want, names))
+              sys.exit(1)
+          art = found[0]
+          if art.get("expired"):
+              print("::error::Artifact %s has expired" % want)
+              sys.exit(1)
+          print("Artifact %s is present, %s bytes zipped." % (want, art.get("size_in_bytes")))
+          PY
+
+      - name: Download the kept IPA and nothing else
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ipa"
+          gh run download "$RUN_ID" -n "finale-ipa-build-$BUILD_NUMBER" -D "$RUNNER_TEMP/ipa"
+          # macOS bash 3.2 has no mapfile, so count and keep the one IPA with a loop.
+          COUNT=0
+          ONE=""
+          while IFS= read -r -d '' f; do
+            COUNT=$((COUNT + 1))
+            ONE="$f"
+          done < <(find "$RUNNER_TEMP/ipa" -type f -name '*.ipa' -print0)
+          if [ "$COUNT" -ne 1 ]; then
+            echo "::error::Expected exactly one IPA in the artifact, found $COUNT" >&2
+            exit 1
+          fi
+          echo "IPA_PATH=$ONE" >> "$GITHUB_ENV"
+          echo "Kept IPA: $ONE"
+
+      - name: Recheck the size and SHA 256 of these exact bytes
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/report"
+          SIZE="$(stat -f %z "$IPA_PATH")"
+          ACTUAL="$(shasum -a 256 "$IPA_PATH" | awk '{print $1}')"
+          if [ "$ACTUAL" != "$IPA_SHA256_NORMALIZED" ]; then
+            echo "::error::SHA 256 mismatch. Audited $IPA_SHA256_NORMALIZED, artifact is $ACTUAL. Nothing is uploaded." >&2
+            exit 1
+          fi
+          {
+            echo "file $(basename "$IPA_PATH")"
+            echo "size_bytes $SIZE"
+            echo "sha256 $ACTUAL"
+            echo "sha256_matches_audited yes"
+            echo "commit $EXPECTED_COMMIT"
+            echo "build_number $BUILD_NUMBER"
+            echo "build_run_id $RUN_ID"
+          } | tee "$RUNNER_TEMP/report/upload-record.txt"
+
+      - name: Read the identity inside the IPA
+        env:
+          BUILD_NUMBER: ${{ inputs.build_number }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/plist" "$RUNNER_TEMP/app"
+          unzip -q -o "$IPA_PATH" 'Payload/*.app/Info.plist' -d "$RUNNER_TEMP/plist"
+          PLIST="$(ls "$RUNNER_TEMP"/plist/Payload/*.app/Info.plist)"
+          VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$PLIST")"
+          BUILD="$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$PLIST")"
+          IDENTIFIER="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$PLIST")"
+          EXPECTED_VERSION="$(python3 -c 'import json;print(json.load(open("app.json"))["expo"]["version"])')"
+          test "$IDENTIFIER" = "$BUNDLE_ID" || { echo "::error::Bundle id is $IDENTIFIER" >&2; exit 1; }
+          test "$VERSION" = "$EXPECTED_VERSION" || { echo "::error::Version is $VERSION, expected $EXPECTED_VERSION" >&2; exit 1; }
+          test "$BUILD" = "$BUILD_NUMBER" || { echo "::error::Build inside the IPA is $BUILD, expected $BUILD_NUMBER" >&2; exit 1; }
+          echo "bundle $IDENTIFIER version $VERSION build $BUILD" | tee -a "$RUNNER_TEMP/report/upload-record.txt"
+
+      - name: Confirm these bytes are signed for distribution
+        run: |
+          set -euo pipefail
+          # Whole IPA: a 'Payload/*.app' pattern matches no file entries and unzip exits 11.
+          unzip -q -o "$IPA_PATH" -d "$RUNNER_TEMP/app"
+          APP="$(ls -d "$RUNNER_TEMP"/app/Payload/*.app)"
+          codesign -d --verbose=2 "$APP" > "$RUNNER_TEMP/report/codesign.txt" 2>&1 || true
+          if ! grep -q "Authority=Apple Distribution" "$RUNNER_TEMP/report/codesign.txt"; then
+            echo "::error::The kept IPA is not signed with an Apple Distribution identity. Nothing is uploaded." >&2
+            exit 1
+          fi
+          if [ ! -f "$APP/embedded.mobileprovision" ]; then
+            echo "::error::The kept IPA has no embedded provisioning profile. Nothing is uploaded." >&2
+            exit 1
+          fi
+          echo "Signed with an Apple Distribution identity, profile embedded."
+
+      - name: Run the symbol gate on these exact bytes
+        run: |
+          set -euo pipefail
+          python3 scripts/binary-gate.py "$IPA_PATH" "$RUNNER_TEMP/report/symbol-check.txt"
+          {
+            echo '### Symbol gate on the uploaded bytes'
+            echo '```'
+            cat "$RUNNER_TEMP/report/symbol-check.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload these exact bytes to App Store Connect
+        env:
+          ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          # altool finds the key by name in this directory, and deletes it after the upload.
+          KEY_DIR="$HOME/.appstoreconnect/private_keys"
+          mkdir -p "$KEY_DIR"
+          printf '%s' "$ASC_API_KEY_P8_BASE64" | base64 --decode > "$KEY_DIR/AuthKey_${ASC_KEY_ID}.p8"
+          chmod 600 "$KEY_DIR/AuthKey_${ASC_KEY_ID}.p8"
+          set +e
+          xcrun altool --upload-app --type ios \
+            --file "$IPA_PATH" \
+            --apiKey "$ASC_KEY_ID" \
+            --apiIssuer "$ASC_ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/report/altool.txt"
+          STATUS="${PIPESTATUS[0]}"
+          set -e
+          rm -f "$KEY_DIR/AuthKey_${ASC_KEY_ID}.p8"
+          if [ "$STATUS" -ne 0 ]; then
+            echo "::error::altool refused the upload, exit $STATUS. Read altool.txt. Nothing else was sent." >&2
+            exit "$STATUS"
+          fi
+          echo "uploaded_at $(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$RUNNER_TEMP/report/upload-record.txt"
+
+      - name: Keep the upload record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: finale-upload-record-build-${{ inputs.build_number }}
+          path: ${{ runner.temp }}/report/
+          if-no-files-found: ignore
+          retention-days: 90
+
+      - name: Remove the upload key
+        if: always()
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+        run: rm -f "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8" || true
