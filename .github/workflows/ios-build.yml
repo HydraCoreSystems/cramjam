@@ -6,13 +6,21 @@ on:
       build_number:
         description: "Build number (CFBundleVersion); must match ios.buildNumber in app.json"
         required: true
-        default: "4"
+        default: "21"
         type: string
       upload:
-        description: "Upload to App Store Connect once the binary gate passes (off = build and gate only)"
+        description: "Never uploads here. Must stay off; use iOS Upload Only on audited bytes."
         required: true
         default: false
         type: boolean
+      expected_commit:
+        description: "Full 40 character branch head to build"
+        required: true
+        type: string
+      asc_highest_build:
+        description: "Highest iOS build in App Store Connect, read fresh"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -30,8 +38,23 @@ jobs:
     timeout-minutes: 75
 
     steps:
+      - name: Guards
+        env:
+          UPLOAD: ${{ inputs.upload }}
+          EXPECTED: ${{ inputs.expected_commit }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+          HIGHEST: ${{ inputs.asc_highest_build }}
+        run: |
+          set -euo pipefail
+          test "$UPLOAD" != "true" || { echo "::error::This workflow never uploads"; exit 1; }
+          test "$GITHUB_SHA" = "$EXPECTED" || { echo "::error::Head $GITHUB_SHA not $EXPECTED"; exit 1; }
+          case "$BUILD_NUMBER$HIGHEST" in *[!0-9]*) exit 1;; esac
+          test "$BUILD_NUMBER" -gt "$HIGHEST"
+          test "$HIGHEST" -ge 12
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.expected_commit }}
 
       - name: Select newest stable Xcode on the image
         run: |
@@ -70,6 +93,8 @@ jobs:
           set -euo pipefail
           rm -rf node_modules ios
           npm ci
+          npx tsc --noEmit
+          npm test
 
       - name: Record Expo package alignment
         run: |
@@ -250,6 +275,30 @@ jobs:
           rm -f "$PROFILE_PATH" "$PROFILE_PLIST"
           echo "Installed profile: $ACTUAL_NAME"
 
+      - name: Set provisioning profile on the app target only
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import subprocess, plistlib, glob, os, sys
+          proj = glob.glob("ios/*.xcodeproj/project.pbxproj")[0]
+          subprocess.run(["plutil", "-convert", "xml1", proj], check=True)
+          data = plistlib.load(open(proj, "rb"))
+          objects = data["objects"]
+          bundle = os.environ["BUNDLE_ID"]
+          seen = [o.get("buildSettings", {}).get("PRODUCT_BUNDLE_IDENTIFIER") for o in objects.values() if isinstance(o, dict) and o.get("isa") == "XCBuildConfiguration"]
+          print("bundle identifiers seen:", seen)
+          hits = 0
+          for obj in objects.values():
+              bs = obj.get("buildSettings", {})
+              if isinstance(bs, dict) and bs.get("PRODUCT_BUNDLE_IDENTIFIER") == bundle:
+                  bs["PROVISIONING_PROFILE_SPECIFIER"] = os.environ["PROFILE_NAME"]
+                  bs["CODE_SIGN_STYLE"] = "Manual"
+                  hits += 1
+          print("patched configurations:", hits)
+          if hits == 0: sys.exit("no app configuration found")
+          plistlib.dump(data, open(proj, "wb"), fmt=plistlib.FMT_XML)
+          print("Provisioning profile set on the app target only")
+          PY
       - name: Archive
         run: |
           set -euo pipefail
@@ -265,7 +314,6 @@ jobs:
             CODE_SIGN_STYLE=Manual \
             DEVELOPMENT_TEAM="$TEAM_ID" \
             CODE_SIGN_IDENTITY="Apple Distribution" \
-            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
             OTHER_CODE_SIGN_FLAGS="--keychain $KEYCHAIN_PATH" \
             -quiet 2>&1 | tee "$RUNNER_TEMP/archive.log"
 
@@ -322,23 +370,34 @@ jobs:
           path: ${{ runner.temp }}/gate/
           if-no-files-found: ignore
 
-      - name: Upload to App Store Connect
-        if: inputs.upload
+      - name: Record IPA facts
         env:
-          ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
         run: |
           set -euo pipefail
-          # altool finds the key by name in this directory.
-          KEY_DIR="$HOME/.appstoreconnect/private_keys"
-          mkdir -p "$KEY_DIR"
-          printf '%s' "$ASC_API_KEY_P8_BASE64" | base64 --decode > "$KEY_DIR/AuthKey_${ASC_KEY_ID}.p8"
-          chmod 600 "$KEY_DIR/AuthKey_${ASC_KEY_ID}.p8"
-          xcrun altool --upload-app --type ios \
-            --file "$IPA_PATH" \
-            --apiKey "$ASC_KEY_ID" \
-            --apiIssuer "$ASC_ISSUER_ID"
+          mkdir -p "$RUNNER_TEMP/report" "$RUNNER_TEMP/ipa" "$RUNNER_TEMP/plist"
+          unzip -q -o "$IPA_PATH" 'Payload/*.app/Info.plist' -d "$RUNNER_TEMP/plist"
+          PLIST="$(ls "$RUNNER_TEMP"/plist/Payload/*.app/Info.plist)"
+          IDENTIFIER="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$PLIST")"
+          VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$PLIST")"
+          ACTUAL_BUILD="$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$PLIST")"
+          test "$IDENTIFIER" = "$BUNDLE_ID"; test "$ACTUAL_BUILD" = "$BUILD_NUMBER"
+          NAME="Finale-${VERSION}-build-${BUILD_NUMBER}.ipa"; cp "$IPA_PATH" "$RUNNER_TEMP/ipa/$NAME"
+          { echo "file $NAME"; echo "size_bytes $(stat -f %z "$RUNNER_TEMP/ipa/$NAME")"; echo "sha256 $(shasum -a 256 "$RUNNER_TEMP/ipa/$NAME" | awk '{print $1}')"; echo "commit $GITHUB_SHA"; echo "bundle $IDENTIFIER version $VERSION build $ACTUAL_BUILD"; } | tee "$RUNNER_TEMP/report/ipa-facts.txt"
+      - name: Keep finished IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: finale-ipa-build-${{ inputs.build_number }}
+          path: ${{ runner.temp }}/ipa/*.ipa
+          retention-days: 30
+          if-no-files-found: error
+      - name: Save build report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: finale-build-report
+          path: ${{ runner.temp }}/report/
+          if-no-files-found: ignore
 
       - name: Upload build logs on failure
         if: failure()

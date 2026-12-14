@@ -1,0 +1,433 @@
+name: iOS Simulator pass
+
+# Finale 1.0.0 build 21. Renders the production screens on the iOS Simulator at the Apple screenshot
+# sizes and keeps every image. It drives the app with Maestro, never a screenshot harness and never
+# the web preview. The branch carries the app source and the e2e machinery together, and
+# expected_commit is that branch head: no patch is applied here and no file is copied in from
+# anywhere else. Images from this workflow are rehearsal images unless it ran on the audited commit.
+# The desk opens and judges every frame.
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_commit:
+        description: "Full 40 character branch head to render (source and e2e together)"
+        required: true
+        type: string
+      label:
+        description: "rehearsal or final; written into every file name"
+        required: true
+        default: "rehearsal"
+        type: string
+      devices:
+        description: "Pro Max and iPad (1320x2868, 2064x2752), or all three sizes"
+        required: true
+        default: "max-ipad"
+        type: choice
+        options:
+          - max-ipad
+          - all
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    # Expo SDK 58 native modules require Xcode 27 or newer.
+    runs-on: xcode-27
+    # 120, not 90: a runner with no iOS simulator runtime downloads the platform first.
+    timeout-minutes: 150
+
+    steps:
+      - name: Checkout the named commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.expected_commit }}
+
+      - name: Refuse a commit that does not match, and a label that is neither rehearsal nor final
+        env:
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+          LABEL: ${{ inputs.label }}
+          SIMULATOR_DEVICES: ${{ inputs.devices }}
+        run: |
+          set -euo pipefail
+          case "$EXPECTED_COMMIT" in
+            *[!0-9a-f]*) echo "::error::expected_commit must be 40 lowercase hex characters" >&2; exit 1 ;;
+          esac
+          if [ "${#EXPECTED_COMMIT}" -ne 40 ]; then
+            echo "::error::expected_commit must be 40 lowercase hex characters" >&2; exit 1
+          fi
+          if [ "$GITHUB_SHA" != "$EXPECTED_COMMIT" ]; then
+            echo "::error::Dispatched head $GITHUB_SHA is not the named branch head $EXPECTED_COMMIT" >&2
+            exit 1
+          fi
+          HEAD="$(git rev-parse HEAD)"
+          if [ "$HEAD" != "$EXPECTED_COMMIT" ]; then
+            echo "::error::Checked out $HEAD, not the named commit $EXPECTED_COMMIT" >&2
+            exit 1
+          fi
+          case "$LABEL" in
+            rehearsal|final) ;;
+            *) echo "::error::label must be rehearsal or final" >&2; exit 1 ;;
+          esac
+          case "$SIMULATOR_DEVICES" in
+            all|max-ipad) ;;
+            *) echo "::error::devices must be all or max-ipad" >&2; exit 1 ;;
+          esac
+          echo "Rendering $HEAD as $LABEL, devices $SIMULATOR_DEVICES."
+
+      # Identity, and the machinery as committed. The branch holds source and e2e
+      # together, so the named commit already pins the app source: nothing in it is
+      # patched, copied in, or rewritten. The only rendering is the exam date token
+      # in a copy of the flow, done by ios-run.sh and kept with the images. A dirty tree, a different build,
+      # or a missing e2e file stops the run before anything is built.
+      - name: Refuse anything but Finale 1.0.0 build 21 with its e2e machinery committed
+        run: |
+          set -euo pipefail
+          test -z "$(git status --porcelain --untracked-files=all)"
+          python3 - <<'PYEOF'
+          import json,sys
+          e=json.load(open("app.json"))["expo"]
+          facts=(e["version"],e["ios"]["buildNumber"],e["ios"]["bundleIdentifier"],e["ios"].get("supportsTablet"))
+          print("app.json version, build, bundle, tablet:",facts)
+          if facts!=("1.0.0","21","com.gatheringmoss.cramjam",True):
+              print("::error::Not Finale 1.0.0 build 21 tablet bundle com.gatheringmoss.cramjam"); sys.exit(1)
+          PYEOF
+          test -f e2e/ios-run.sh && test -f e2e/ios-finale-pass.yaml
+          bash -n e2e/ios-run.sh
+          grep -q '__EXAM_DATE__' e2e/ios-finale-pass.yaml
+          grep -q '^appId: com.gatheringmoss.cramjam$' e2e/ios-finale-pass.yaml
+          mkdir -p shots
+          cp e2e/ios-run.sh e2e/ios-finale-pass.yaml shots/
+          shasum -a 256 e2e/ios-run.sh e2e/ios-finale-pass.yaml | tee shots/machinery-sha256.txt
+          echo "Finale 1.0.0 build 21, clean tree, committed e2e machinery present."
+
+      - name: Set up Java 17 for Maestro
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # Before provisioning, dependencies or the twenty minute build. Maestro
+      # 1.40.0 predates Xcode 27; 2.13.0 carries the Xcode 27 and iOS 27 fixes.
+      # Prove the exact global option placement, output flag and flow syntax now.
+      - name: Install and smoke test Maestro before anything is built
+        env:
+          MAESTRO_CLI_NO_ANALYTICS: "1"
+          MAESTRO_DISABLE_UPDATE_CHECK: "true"
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://get.maestro.mobile.dev" | MAESTRO_VERSION=2.13.0 bash
+          export PATH="$HOME/.maestro/bin:$PATH"
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          mkdir -p shots
+          {
+            java -version
+            maestro --version
+            maestro --help
+            maestro test --help
+          } > shots/maestro-smoke.txt 2>&1
+          cat shots/maestro-smoke.txt
+          grep -q -- '--device' shots/maestro-smoke.txt
+          grep -q -- '--test-output-dir' shots/maestro-smoke.txt
+          maestro --device smoke-test-udid test --help > /dev/null
+          maestro check-syntax e2e/ios-finale-pass.yaml 2>&1 | tee -a shots/maestro-smoke.txt
+          grep -Fq 'maestro --device "$UDID" test --test-output-dir' e2e/ios-run.sh
+          echo "Maestro CLI placement, output directory and flow syntax proved."
+
+      - name: Select newest stable Xcode on the image
+        run: |
+          set -euo pipefail
+          XCODE_APP="$(ls -d /Applications/Xcode_*.app | grep -E '^/Applications/Xcode_[0-9]+(\.[0-9]+)*\.app$' | sort -V | tail -n 1)"
+          if [ -z "$XCODE_APP" ]; then
+            echo "No stable Xcode install found on this image" >&2
+            exit 1
+          fi
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+          MAJOR="$(xcodebuild -version | head -n 1 | sed -E 's/^Xcode ([0-9]+).*/\1/')"
+          if [ "$MAJOR" -lt 27 ]; then
+            echo "::error::Xcode $MAJOR selected; expo-modules-jsi needs Xcode 27 or newer" >&2
+            exit 1
+          fi
+
+      # Run 49057657427, December 12, 2026: the app built in 19m59s and the flow then found no
+      # iPhone 16 Pro, no iPhone 16 Pro Max and no iPad Pro 13-inch (M4) simulator on the
+      # xcode-27 image, whether none was precreated or no runtime carried them. This
+      # workflow now discovers the runtimes and device types actually installed and
+      # creates the selected simulators itself,
+      # before anything is built. No app source and no e2e file is changed: the checkout above
+      # is still the exact named commit, and ios-run.sh still refuses any frame that is not the
+      # exact Apple pixel size. The full lists and every creation land in
+      # shots/simulator-provisioning.txt, kept with the images.
+      - name: Create the selected Apple size simulators this image does not carry
+        env:
+          SIMULATOR_DEVICES: ${{ inputs.devices }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+
+          # The names and pixel sizes are the ones e2e/ios-run.sh in this machinery
+          # looks up and then enforces with sips on every image. A simulator is only
+          # ever created under one of these names from a device type whose screen is
+          # that exact size, so the name can never hide a wrong size: the sips check
+          # in ios-run.sh still fails the run if a frame is off by one pixel.
+          TARGETS = [
+              ("iPhone 16 Pro", "1206x2622",
+               ["iPhone 16 Pro", "iPhone 17 Pro", "iPhone 17"]),
+              ("iPhone 16 Pro Max", "1320x2868",
+               ["iPhone 16 Pro Max", "iPhone 17 Pro Max"]),
+              ("iPad Pro 13-inch (M4)", "2064x2752",
+               ["iPad Pro 13-inch (M4)", "iPad Pro 13-inch (M5)"]),
+          ]
+          # Only the sizes this run asked for. A missing 1206x2622 device type must
+          # not strand a max-ipad run that never renders that size.
+          if os.environ.get("SIMULATOR_DEVICES", "max-ipad") == "max-ipad":
+              TARGETS = [t for t in TARGETS if t[0] != "iPhone 16 Pro"]
+
+          os.makedirs("shots", exist_ok=True)
+          LOG = open("shots/simulator-provisioning.txt", "w")
+
+
+          def say(line=""):
+              print(line, flush=True)
+              LOG.write(line + "\n")
+              LOG.flush()
+
+
+          def simctl(*args):
+              return subprocess.run(["xcrun", "simctl"] + list(args),
+                                    capture_output=True, text=True)
+
+
+          def simctl_json(kind):
+              done = simctl("list", "-j", kind)
+              if done.returncode != 0:
+                  say("xcrun simctl list -j %s failed: %s" % (kind, done.stderr.strip()))
+                  sys.exit(1)
+              return json.loads(done.stdout)
+
+
+          def show(kind, *extra):
+              say("")
+              say("== xcrun simctl list %s %s" % (kind, " ".join(extra)))
+              done = simctl("list", kind, *extra)
+              for line in (done.stdout + done.stderr).splitlines():
+                  say(line)
+
+
+          def ios_runtimes():
+              found = []
+              for runtime in simctl_json("runtimes").get("runtimes", []):
+                  ident = runtime.get("identifier", "")
+                  name = runtime.get("name", "")
+                  platform = runtime.get("platform", "")
+                  if not runtime.get("isAvailable", "availabilityError" not in runtime):
+                      continue
+                  if platform and platform != "iOS":
+                      continue
+                  if not (name.startswith("iOS") or ".iOS-" in ident):
+                      continue
+                  version = tuple(int(p) for p in re.findall(r"\d+", runtime.get("version", "")))
+                  found.append((version, name, ident))
+              # Newest first: the app is built with the newest Xcode on the image, so
+              # it should render on the newest iOS the image carries.
+              return sorted(found, reverse=True)
+
+
+          show("runtimes")
+          show("devicetypes")
+          show("devices", "available")
+
+          runtimes = ios_runtimes()
+          if not runtimes:
+              # A bare Xcode install carries the simulator SDK, so the build can pass,
+              # and no simulator runtime at all. Download the iOS platform once and
+              # look again rather than failing after a twenty minute build.
+              say("")
+              say("No available iOS simulator runtime. Running xcodebuild -downloadPlatform iOS")
+              # Streamed, not captured: a platform download is long and chatty.
+              done = subprocess.run(["xcodebuild", "-downloadPlatform", "iOS"])
+              if done.returncode != 0:
+                  say("::error::xcodebuild -downloadPlatform iOS exited %d" % done.returncode)
+                  sys.exit(1)
+              show("runtimes")
+              runtimes = ios_runtimes()
+          if not runtimes:
+              say("::error::Still no available iOS simulator runtime on this runner")
+              sys.exit(1)
+          say("")
+          say("iOS runtimes, newest first: " + ", ".join(name for _, name, _ in runtimes))
+
+          types = {}
+          for device_type in simctl_json("devicetypes").get("devicetypes", []):
+              types[device_type.get("name", "")] = device_type.get("identifier", "")
+
+          # Fresh simulators every run. A device left on the image under one of these
+          # names could sit on an older runtime, carry another app install, or be the
+          # first grep hit in ios-run.sh ahead of the one created here.
+          wanted = set(name for name, _, _ in TARGETS)
+          for runtime_id, devices in simctl_json("devices").get("devices", {}).items():
+              for device in devices:
+                  if device.get("name") in wanted and device.get("udid"):
+                      say("Deleting preexisting %s %s on %s"
+                          % (device["name"], device["udid"], runtime_id))
+                      simctl("shutdown", device["udid"])
+                      gone = simctl("delete", device["udid"])
+                      if gone.returncode != 0:
+                          say("::error::Could not delete %s: %s"
+                              % (device["udid"], gone.stderr.strip()))
+                          sys.exit(1)
+
+          failed = False
+          for name, size, candidates in TARGETS:
+              present = [c for c in candidates if c in types]
+              say("")
+              say("== %s at %s. Device types on this image for that size: %s"
+                  % (name, size, ", ".join(present) if present else "none"))
+              if not present:
+                  say("::error::No device type on this image renders %s. Looked for: %s"
+                      % (size, ", ".join(candidates)))
+                  failed = True
+                  continue
+              created = None
+              for _, runtime_name, runtime_id in runtimes:
+                  for candidate in present:
+                      done = simctl("create", name, types[candidate], runtime_id)
+                      if done.returncode == 0 and done.stdout.strip():
+                          created = (done.stdout.strip(), candidate, runtime_name)
+                          break
+                      say("create %s from %s on %s refused: %s"
+                          % (name, candidate, runtime_name,
+                             (done.stderr or done.stdout).strip()))
+                  if created:
+                      break
+              if not created:
+                  say("::error::Could not create %s from any device type and runtime above" % name)
+                  failed = True
+                  continue
+              say("Created %s %s from device type %s on %s"
+                  % (name, created[0], created[1], created[2]))
+
+          show("devices", "available")
+
+          # Read the result back the same way ios-run.sh will: by exact name among the
+          # available devices. Anything missing here fails now, before the build.
+          available = set()
+          for devices in simctl_json("devices").get("devices", {}).values():
+              for device in devices:
+                  if device.get("isAvailable", "availabilityError" not in device):
+                      available.add(device.get("name"))
+          for name, size, _ in TARGETS:
+              if name not in available:
+                  say("::error::%s is still not an available simulator" % name)
+                  failed = True
+
+          if failed:
+              say("Simulator provisioning failed. Nothing was built.")
+              sys.exit(1)
+          say("")
+          say("Every selected Apple size has a simulator. ios-run.sh still checks every frame with sips.")
+          PY
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies from the lockfile, nothing reused
+        run: |
+          set -euo pipefail
+          rm -rf node_modules ios
+          npm ci
+
+      - name: Expo prebuild (iOS)
+        env:
+          CI: "1"
+        run: npx expo prebuild --platform ios --no-install
+
+      - name: Pod install with bounded trunk retry
+        working-directory: ios
+        run: |
+          set -uo pipefail
+          # Run 49165324021 died here: Unable to add a source with url
+          # https://cdn.cocoapods.org/ named trunk. Proven workflows use plain
+          # pod install, so keep it plain and only clean a broken trunk between tries.
+          attempts=3
+          for attempt in $(seq 1 "$attempts"); do
+            echo "Pod install attempt $attempt of $attempts"
+            pod install
+            status=$?
+            if [ "$status" -eq 0 ]; then echo "Pod install passed on attempt $attempt"; exit 0; fi
+            echo "::warning::Pod install attempt $attempt failed with exit $status"
+            if [ "$attempt" -eq "$attempts" ]; then
+              echo "::error::Pod install failed after $attempts attempts. Read the CocoaPods error above. Nothing was built." >&2
+              exit "$status"
+            fi
+            pod repo remove trunk >/dev/null 2>&1 || true
+            rm -rf "$HOME/.cocoapods/repos/trunk"
+            sleep $((attempt * 20))
+          done
+
+      # Release, never Debug: an Expo Debug build expects Metro and does not embed the production
+      # JavaScript bundle, so it cannot render production screens standalone on the Simulator.
+      - name: Build the app for the Simulator
+        run: |
+          set -euo pipefail
+          WORKSPACE="$(ls -d ios/*.xcworkspace | head -n 1)"
+          SCHEME="$(basename "$WORKSPACE" .xcworkspace)"
+          echo "Workspace $WORKSPACE scheme $SCHEME"
+          xcodebuild \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+          APP="$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator/$SCHEME.app"
+          test -d "$APP"
+          echo "APP_PATH=$APP" >> "$GITHUB_ENV"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" | grep -qx 'com.gatheringmoss.cramjam'
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist" | grep -qx '1.0.0'
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist" | grep -qx '21'
+          { echo "commit ${{ inputs.expected_commit }}"; echo "build 21 version 1.0.0 bundle com.gatheringmoss.cramjam"; shasum -a 256 e2e/ios-run.sh e2e/ios-finale-pass.yaml; } > shots/build21-identity.txt
+
+      - name: Run the flow at the selected Apple sizes
+        timeout-minutes: 90
+        env:
+          MAESTRO_CLI_NO_ANALYTICS: "1"
+          MAESTRO_DISABLE_UPDATE_CHECK: "true"
+          LABEL: ${{ inputs.label }}
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+          SIMULATOR_DEVICES: ${{ inputs.devices }}
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.maestro/bin:$PATH"
+          bash e2e/ios-run.sh "$APP_PATH"
+
+      - name: Keep every image and the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: finale-ios-simulator-shots-build21-${{ inputs.label }}-${{ inputs.expected_commit }}-${{ github.run_id }}
+          path: shots/
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Say what these images are
+        if: always()
+        run: |
+          {
+            echo '### iOS Simulator images'
+            echo "Commit: ${{ inputs.expected_commit }}"
+            echo "Label: ${{ inputs.label }}"
+            echo "Devices: ${{ inputs.devices }}"
+            echo 'Rehearsal images are not final. Final images must come from the audited commit.'
+          } >> "$GITHUB_STEP_SUMMARY"
