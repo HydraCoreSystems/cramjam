@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { exportBackup, readBackup } from "./backup";
 import { verifiedPointer } from "./build";
-import { trialLengthText } from "./entitlement";
+import { trialLengthText, iosTrialLengthText } from "./entitlement";
 import { planDailyNotifications } from "./notifPlan";
 import { buildDayPlan } from "./plan";
 import { assembleMock, pageHistory } from "./study";
@@ -64,6 +64,10 @@ describe("reminders, mocks, history, quotes, trial, backup", () => {
     expect(trialLengthText({ pricingPhasesAndroid: { pricingPhaseList: [{ priceAmountMicros: 0, billingPeriod: "P7D" }] } })).toBe("7 days");
     expect(trialLengthText({ pricingPhasesAndroid: { pricingPhaseList: [{ priceAmountMicros: 0 }] } })).toBeNull();
     expect(trialLengthText({ pricingPhasesAndroid: { pricingPhaseList: [{ priceAmountMicros: 990000, billingPeriod: "P1M" }] } })).toBeNull();
+    expect(iosTrialLengthText({ subscriptionOffers: [{ type: "introductory", paymentMode: "free-trial", period: { value: 3, unit: "day" }, periodCount: 1 }] })).toBe("3 days");
+    expect(iosTrialLengthText({ introductoryPricePaymentModeIOS: "free-trial", introductoryPriceSubscriptionPeriodIOS: "day", introductoryPriceNumberOfPeriodsIOS: "3" })).toBe("3 days");
+    expect(iosTrialLengthText({ subscriptionOffers: [{ type: "introductory", paymentMode: "free-trial", period: { value: -3, unit: "day" }, periodCount: -1 }] })).toBeNull();
+    expect(iosTrialLengthText({ introductoryPricePaymentModeIOS: "free-trial" })).toBeNull();
   });
   const state = () => ({ ...initialState(now), settings: { warmupEnabled: true, warmupHour: 18, dailyMinutes: 60, tourSeen: true } });
   it("a backup round trips, carries no allowance or entitlement, and a changed file is refused", async () => {

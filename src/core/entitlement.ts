@@ -115,7 +115,11 @@ export interface OfferLike {
   offerTagsAndroid?: string[] | null;
   type?: string;
   pricingPhasesAndroid?: { pricingPhaseList?: { priceAmountMicros?: string | number | null; billingPeriod?: string | null }[] | null } | null;
+  paymentMode?: string | null;
+  period?: { value?: number | null; unit?: string | null } | null;
+  periodCount?: number | null;
 }
+export interface IosProductLike { introductoryPricePaymentModeIOS?: string | null; introductoryPriceSubscriptionPeriodIOS?: string | null; introductoryPriceNumberOfPeriodsIOS?: string | null; subscriptionOffers?: OfferLike[] | null }
 
 /** An offer that starts with a free phase, which is how Google Play describes a free trial. */
 export const hasFreeTrialPhase = (o: OfferLike): boolean => {
@@ -147,4 +151,19 @@ export function trialLengthText(o: OfferLike | undefined): string | null {
   if (!m) return null;
   const n = Number(m[1]); const unit = { D: "day", W: "week", M: "month", Y: "year" }[m[2] as "D"|"W"|"M"|"Y"];
   return `${n} ${unit}${n === 1 ? "" : "s"}`;
+}
+
+/** Apple trial length only from StoreKit fields. Null on any missing or malformed number. */
+export function iosTrialLengthText(p: IosProductLike): string | null {
+  const label = (n: number, unit: string | null | undefined) => {
+    const u = String(unit ?? "").toLowerCase().replace(/s$/, "");
+    return Number.isInteger(n) && n >= 1 && n <= 366 && ["day","week","month","year"].includes(u) ? `${n} ${u}${n === 1 ? "" : "s"}` : null;
+  };
+  const intro = (p.subscriptionOffers ?? []).find(o => o.type === "introductory");
+  if (intro) {
+    if (intro.paymentMode !== "free-trial" || !intro.period || !Number.isInteger(intro.period.value) || (intro.period.value as number) < 1 || !Number.isInteger(intro.periodCount) || (intro.periodCount as number) < 1) return null;
+    return label((intro.period.value as number) * (intro.periodCount as number), intro.period.unit);
+  }
+  if (p.introductoryPricePaymentModeIOS !== "free-trial" || !/^[0-9]+$/.test(p.introductoryPriceNumberOfPeriodsIOS ?? "")) return null;
+  return label(Number(p.introductoryPriceNumberOfPeriodsIOS), p.introductoryPriceSubscriptionPeriodIOS);
 }
