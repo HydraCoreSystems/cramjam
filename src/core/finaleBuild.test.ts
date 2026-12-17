@@ -96,7 +96,7 @@ describe("durable Study Build requests", () => {
   });
 });
 
-describe("Finale landing wiring", () => {
+describe("FinaleIt landing wiring", () => {
   it("wires both backup variants to the share sheet", () => {
     const settings = readFileSync(new URL("../app/settings.tsx", import.meta.url), "utf8");
     expect(settings).toContain("exportBackupFile(false).then(shareBackupFile)");
@@ -201,10 +201,10 @@ describe("journaled spend recovery", () => {
 
 describe("screen wiring for v14", () => {
   const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
-  it("the audio copy says Finale attempts to delete, never that it is removed when processed", () => {
+  it("the audio copy says FinaleIt attempts to delete, never that it is removed when processed", () => {
     const t = read("../app/build.tsx");
     expect(t).not.toMatch(/removed when that job is processed/);
-    expect(t).toMatch(/attempts to delete it after processing/);
+    expect(t).toMatch(/FinaleIt attempts to delete it after processing/);
   });
   it("syllabus warnings read the snapshot the draft was made from, not the live box", () => {
     const t = read("../app/course.tsx");

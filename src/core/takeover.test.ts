@@ -72,7 +72,7 @@ describe("reminders, mocks, history, quotes, trial, backup", () => {
     expect(await readBackup(txt, sha)).toBeTruthy();
     const f = JSON.parse(txt); f.payload.settings.dailyMinutes = 61;
     await expect(readBackup(JSON.stringify(f), sha)).rejects.toThrow(/damaged/);
-    await expect(readBackup("not json", sha)).rejects.toThrow(/not a Finale backup/);
+    await expect(readBackup("not json", sha)).rejects.toThrow(/not a FinaleIt backup/);
     await expect(readBackup(JSON.stringify({ ...JSON.parse(txt), version: 99 }), sha)).rejects.toThrow(/newer version/);
   });
 });

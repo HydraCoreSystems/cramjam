@@ -83,7 +83,7 @@ export interface SyllabusMapping { items: SkeletonItem[]; courseName: string | n
  */
 export function mapSyllabusResponse(resp: unknown, newId: () => string): SyllabusMapping {
   const list = (resp as { items?: unknown } | null)?.items;
-  if (!Array.isArray(list)) throw new SyllabusResponseError("The syllabus reader sent back something Finale could not read.");
+  if (!Array.isArray(list)) throw new SyllabusResponseError("The syllabus reader sent back something FinaleIt could not read.");
   const items: SkeletonItem[] = [];
   const top = resp as { courseName?: unknown; course_name?: unknown; course?: unknown };
   const topName = [top.courseName, top.course_name, top.course].find((v): v is string => typeof v === "string" && v.trim().length > 0);
@@ -184,13 +184,13 @@ export function draftWarnings(draft: SyllabusDraft, now: number, sourceText = ""
       if (src) {
         const d = new Date(p.ms); const mo = d.getMonth(); const day = d.getDate();
         const forms = [it.date!.slice(0,10), `${mo+1}/${day}`, `${months[mo]} ${day}`, `${months[mo].slice(0,3)} ${day}`, `${months[mo].slice(0,3)}. ${day}`];
-        if (!forms.some(x => src.includes(x))) out.push({ field: "item", itemId: it.id, message: `Finale could not find the date for ${it.label} in the syllabus text. Check it.` });
+        if (!forms.some(x => src.includes(x))) out.push({ field: "item", itemId: it.id, message: `FinaleIt could not find the date for ${it.label} in the syllabus text. Check it.` });
       }
     }
     if (src && it.weight != null && it.weight > 0) {
       const w = String(it.weight);
       if (![`${w}%`, `${w} %`, `${w} percent`, `${w} points`, `${w} pts`].some(x => src.includes(x)))
-        out.push({ field: "item", itemId: it.id, message: `Finale could not find the ${w} percent weight for ${it.label} in the syllabus text. Check it.` });
+        out.push({ field: "item", itemId: it.id, message: `FinaleIt could not find the ${w} percent weight for ${it.label} in the syllabus text. Check it.` });
     }
   }
   // Grading rows and the tests they describe can describe the same percent twice, so only sum

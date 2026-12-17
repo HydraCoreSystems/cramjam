@@ -28,12 +28,12 @@ describe("rendered build screen: audio", () => {
   it("free account, server silent: the recorder is closed and the honest note shows", async () => {
     await mountBuild({ pro: false, freeAudio: null });
     expect(screen.queryByText("RECORDER SHOWN")).toBeNull();
-    expect(screen.getByText(/Lecture transcription is part of Finale Pro/)).toBeTruthy();
+    expect(screen.getByText(/Lecture transcription is part of FinaleIt Pro/)).toBeTruthy();
   });
   it("free account, server says free audio is open: the recorder shows and its copy says attempts to delete", async () => {
     await mountBuild({ pro: false, freeAudio: true });
     expect(screen.getByText("RECORDER SHOWN")).toBeTruthy();
-    expect(screen.getByText(/Finale attempts to delete it after processing/)).toBeTruthy();
+    expect(screen.getByText(/FinaleIt attempts to delete it after processing/)).toBeTruthy();
     expect(screen.queryByText(/removed when that job is processed/)).toBeNull();
   });
   it("Pro account: the recorder shows whatever the server says about free audio", async () => {

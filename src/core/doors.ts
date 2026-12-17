@@ -14,7 +14,7 @@ export interface DoorHost {
   result(r: DoorResult): void;
 }
 
-export const SIGN_IN_FIRST = "Sign in below. Finale opens the picker or recorder as soon as you are signed in. Nothing has been uploaded or spent.";
+export const SIGN_IN_FIRST = "Sign in below. FinaleIt opens the picker or recorder as soon as you are signed in. Nothing has been uploaded or spent.";
 
 /** Free accounts get recording only when the server has said so. Unknown, signed out or an older server all count as closed. */
 export function freeAudioClosed(tier: "free" | "pro", freeAudio: boolean | null | undefined): boolean {

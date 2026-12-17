@@ -12,11 +12,11 @@ export function SignIn({ onDone, why }: { onDone: () => void; why?: string }) {
   const store = useStore();
   if (Platform.OS === "android") {
     if (!googleSupported()) {
-      return <Note tone="warn" title="GOOGLE SIGN IN IS NOT SET UP">This copy of Finale can't sign you in with Google, so it can't make new study sets. Everything you've already built still works.</Note>;
+      return <Note tone="warn" title="GOOGLE SIGN IN IS NOT SET UP">This copy of FinaleIt can't sign you in with Google, so it can't make new study sets. Everything you've already built still works.</Note>;
     }
     return (
       <View style={{ gap: 10 }}>
-        <Note title="ONE QUICK STEP">{why ?? "Sign in with Google before your first Study Build."} It is the only account: no password, no card. It lets Finale keep your allowance straight.</Note>
+        <Note title="ONE QUICK STEP">{why ?? "Sign in with Google before your first Study Build."} It is the only account: no password, no card. It lets FinaleIt keep your allowance straight.</Note>
         <Btn label="SIGN IN WITH GOOGLE" onPress={async () => { if (await store.signIn()) onDone(); }} />
       </View>
     );
@@ -26,7 +26,7 @@ export function SignIn({ onDone, why }: { onDone: () => void; why?: string }) {
   }
   return (
     <View style={{ gap: 10 }}>
-      <Note title="ONE QUICK STEP">{why ?? "Sign in with Apple before your first Study Build."} It is the only account: no password, no email, no card. It lets Finale keep your allowance straight.</Note>
+      <Note title="ONE QUICK STEP">{why ?? "Sign in with Apple before your first Study Build."} It is the only account: no password, no email, no card. It lets FinaleIt keep your allowance straight.</Note>
       <Apple.AppleAuthenticationButton
         buttonType={Apple.AppleAuthenticationButtonType.SIGN_IN}
         buttonStyle={Apple.AppleAuthenticationButtonStyle.WHITE}

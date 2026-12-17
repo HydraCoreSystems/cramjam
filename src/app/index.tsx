@@ -35,7 +35,7 @@ export default function Home() {
     setBusy(true);
     try {
       const picked = await pickDeckText();
-      if (!picked.ok) { if (!picked.cancelled) Alert.alert("Could not open that file", "Finale could not read the file."); return; }
+      if (!picked.ok) { if (!picked.cancelled) Alert.alert("Could not open that file", "FinaleIt could not read the file."); return; }
       const r = await store.importDeckFile(picked.text);
       if (!r.ok) { Alert.alert("Could not open that deck", r.message); return; }
       router.push({ pathname: "/builds/[id]", params: { id: r.build.id } });
@@ -56,7 +56,7 @@ export default function Home() {
     </View>
   );
 
-  const saveWarn = state.saveFailed ? <Note tone="bad" title="NOT SAVED">Finale couldn't save your latest changes on this device. Free up some storage; it will try again on your next change.</Note> : null;
+  const saveWarn = state.saveFailed ? <Note tone="bad" title="NOT SAVED">FinaleIt couldn't save your latest changes on this device. Free up some storage; it will try again on your next change.</Note> : null;
 
   if (model.kind === "loading") return <Screen back={false}>{header}<Spinner /></Screen>;
 
@@ -66,12 +66,12 @@ export default function Home() {
         {header}
         {saveWarn}
         <Card title="START WITH YOUR SYLLABUS" accent={C.yellow}>
-          <Body>Upload the syllabus for a class. Finale finds the exam dates, quiz dates, due dates and grading weights, you confirm them, and your course is ready. It never uses a Study Build.</Body>
+          <Body>Upload the syllabus for a class. FinaleIt finds the exam dates, quiz dates, due dates and grading weights, you confirm them, and your course is ready. It never uses a Study Build.</Body>
           <Btn label="ADD A SYLLABUS" onPress={() => router.push("/course")} />
           <Btn kind="ghost" label="HOW IT WORKS" onPress={() => router.push("/help")} />
         </Card>
         <Card title="HAVE A FRIEND'S DECK?">
-          <Body>Open a Finale deck file and study it right away. It costs you no Study Builds.</Body>
+          <Body>Open a FinaleIt deck file and study it right away. It costs you no Study Builds.</Body>
           <Btn label="OPEN A DECK FILE" kind="ghost" busy={busy} onPress={importDeck} />
         </Card>
         <Note tone="info">Nothing here yet, and nothing is made up. Your streak, readiness and plan fill in from what you actually study.</Note>
@@ -223,7 +223,7 @@ export default function Home() {
         <Text style={s.allow}>{allowance.text.toUpperCase()}</Text>
       )}
       {!allowance.pro && allowance.low && !state.user ? (
-        <SignIn onDone={() => undefined} why={`Sign in with ${signInProvider()} first. Your free Study Builds and your plan belong to your account, so Finale needs to know who you are.`} />
+        <SignIn onDone={() => undefined} why={`Sign in with ${signInProvider()} first. Your free Study Builds and your plan belong to your account, so FinaleIt needs to know who you are.`} />
       ) : null}
     </Screen>
   );

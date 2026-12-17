@@ -39,7 +39,7 @@ export default function Build() {
 
   const take = async (r: Awaited<ReturnType<typeof fromFile>>) => {
     if (!r.ok) {
-      if (r.needsSignIn) { pending.current = r.retry ?? null; setNeedSignIn(true); setMsg({ tone: "info", text: r.retry ? "Sign in below. Finale will finish the same file or recording as soon as you are signed in. Nothing was spent." : "Sign in below, then choose the file or recording again. Nothing was spent." }); return; }
+      if (r.needsSignIn) { pending.current = r.retry ?? null; setNeedSignIn(true); setMsg({ tone: "info", text: r.retry ? "Sign in below. FinaleIt will finish the same file or recording as soon as you are signed in. Nothing was spent." : "Sign in below, then choose the file or recording again. Nothing was spent." }); return; }
       if (!r.cancelled) setMsg({ tone: "warn", text: r.message });
       return;
     }
@@ -67,7 +67,7 @@ export default function Build() {
       case "ok":
       case "cached": router.replace({ pathname: "/builds/[id]", params: { id: out.build.id } }); return;
       case "paywall": openPaywall(out.reason); return;
-      case "needs-signin": buildJob.current = job; setNeedSignIn(true); setMsg({ tone: "info", text: "Sign in below. Finale will make this same study set as soon as you are signed in. Nothing was spent." }); return;
+      case "needs-signin": buildJob.current = job; setNeedSignIn(true); setMsg({ tone: "info", text: "Sign in below. FinaleIt will make this same study set as soon as you are signed in. Nothing was spent." }); return;
       case "busy": return;
       default: setMsg({ tone: out.status === "invalid" ? "warn" : "bad", text: out.message });
     }
@@ -98,10 +98,10 @@ export default function Build() {
         <Btn kind="violet" label="PHOTOS FROM LIBRARY" onPress={async () => take(await fromPhoto("library"))} />
         <Btn kind="ghost" label="PDF OR POWERPOINT (NEEDS SIGN IN)" onPress={() => void runDoor(door, true, () => fromFile("remote"))} />
         <Btn kind="ghost" label="TEXT FILE, WORD FILE OR SCREENSHOT" onPress={() => void runDoor(door, false, () => fromFile("local"))} />
-        <Body>Photos, screenshots, text files and Word files are read on your device. Only the text is sent, never the photo. PDFs and PowerPoint (.pptx) files are sent to Finale's server for temporary processing. Using Google Slides? Export it as a PDF or PPTX, then pick that file here.</Body>
+        <Body>Photos, screenshots, text files and Word files are read on your device. Only the text is sent, never the photo. PDFs and PowerPoint (.pptx) files are sent to FinaleIt's server for temporary processing. Using Google Slides? Export it as a PDF or PPTX, then pick that file here.</Body>
       </Card>
       <Card title="A LECTURE RECORDING">
-        {noFreeAudio ? <Note tone="info">Lecture transcription is part of Finale Pro for now, or Finale cannot confirm it for your account yet. You can paste the lecture text below instead, and that works on the free plan. Nothing is uploaded and nothing is spent.</Note> : (<>
+        {noFreeAudio ? <Note tone="info">Lecture transcription is part of FinaleIt Pro for now, or FinaleIt cannot confirm it for your account yet. You can paste the lecture text below instead, and that works on the free plan. Nothing is uploaded and nothing is spent.</Note> : (<>
         <LectureRecorder
           onProblem={text => setMsg({ tone: "warn", text })}
           beforeStart={async () => { if (await store.isSignedIn()) return true; door.needSignIn(null, "Sign in below, then tap RECORD again. Nothing has been recorded, uploaded or spent."); return false; }}
@@ -112,7 +112,7 @@ export default function Build() {
           }}
         />
         <Btn kind="ghost" label="PICK AN AUDIO FILE" busy={busyAudio} onPress={async () => { setBusyAudio(true); await runDoor(door, true, () => fromAudioFile(tier)); setBusyAudio(false); }} />
-        <Body>A recording is uploaded temporarily to Finale's server to be turned into text, and Finale attempts to delete it after processing. A failed or abandoned upload can remain until cleanup. The text it produces stays on this device. Transcribing never uses a Study Build, and it can take a minute or two. mp3, m4a, wav, mp4 and webm files work, up to 60 minutes or 25 MB each.</Body>
+        <Body>A recording is uploaded temporarily to FinaleIt's server to be turned into text, and FinaleIt attempts to delete it after processing. A failed or abandoned upload can remain until cleanup. The text it produces stays on this device. Transcribing never uses a Study Build, and it can take a minute or two. mp3, m4a, wav, mp4 and webm files work, up to 60 minutes or 25 MB each.</Body>
         </>)}
       </Card>
       <Card title="PASTE TEXT">
@@ -124,10 +124,10 @@ export default function Build() {
         {topicOnly ? <Note tone="warn">With a topic and no material, the set comes from general knowledge, not from your class. Add your notes for questions that match your exam.</Note> : null}
       </Card>
 
-      <Note tone="info" title="WHERE YOUR MATERIAL GOES">To make your study set, the text of your material is sent to Finale's AI service. Finale keeps a durable server request record with the generated study set for 7 days so the same request can be retried. A separate content cache lasts up to 30 minutes. Monthly usage counts are stored separately. Files you pick for reading and audio you record or pick for transcription are uploaded temporarily to Finale's server for that one job and Finale attempts to delete the uploads after processing. Failed or abandoned uploads can remain until cleanup.</Note>
-      {capped.truncated ? <Note tone="warn">Your material is {capped.originalLength.toLocaleString()} characters. Finale uses the first {capped.text.length.toLocaleString()}. Split the rest into a second build.</Note> : null}
+      <Note tone="info" title="WHERE YOUR MATERIAL GOES">To make your study set, the text of your material is sent to FinaleIt's AI service. FinaleIt keeps a durable server request record with the generated study set for 7 days so the same request can be retried. A separate content cache lasts up to 30 minutes. Monthly usage counts are stored separately. Files you pick for reading and audio you record or pick for transcription are uploaded temporarily to FinaleIt's server for that one job and FinaleIt attempts to delete the uploads after processing. Failed or abandoned uploads can remain until cleanup.</Note>
+      {capped.truncated ? <Note tone="warn">Your material is {capped.originalLength.toLocaleString()} characters. FinaleIt uses the first {capped.text.length.toLocaleString()}. Split the rest into a second build.</Note> : null}
       {msg ? <Note tone={msg.tone} title={msg.tone === "bad" ? "THIS BUILD DID NOT FINISH" : undefined}>{msg.text}</Note> : null}
-      {needSignIn ? <SignIn why="Making a study set happens on Finale's server, which needs your account first. Reading a photo or pasted text on this device needs no sign in, but making the set from it does." onDone={() => {
+      {needSignIn ? <SignIn why="Making a study set happens on FinaleIt's server, which needs your account first. Reading a photo or pasted text on this device needs no sign in, but making the set from it does." onDone={() => {
         const job = pending.current; pending.current = null;
         const snap = buildJob.current; buildJob.current = null;
         setNeedSignIn(false); setMsg(null);

@@ -115,13 +115,13 @@ export function createApi(opts: ApiOptions): Api {
     try {
       return await res.json();
     } catch {
-      throw new ApiError("bad-response", "The server sent back something Finale could not read.", res.status);
+      throw new ApiError("bad-response", "The server sent back something FinaleIt could not read.", res.status);
     }
   }
 
   const entitlementOf = (raw: unknown): ServerEntitlement => {
     const r = raw as { tier?: unknown; until?: unknown; boostLeft?: unknown; proBuildsThisMonth?: unknown; month?: unknown; freeAudio?: unknown; limits?: unknown } | null;
-    if ((r?.tier !== "free" && r?.tier !== "pro") || typeof r.boostLeft !== "number") throw new ApiError("bad-response", "The server sent back something Finale could not read.");
+    if ((r?.tier !== "free" && r?.tier !== "pro") || typeof r.boostLeft !== "number") throw new ApiError("bad-response", "The server sent back something FinaleIt could not read.");
     return { tier: r.tier, until: typeof r.until === "number" ? r.until : null, boostLeft: Math.max(0, Math.floor(r.boostLeft)),
       proBuildsThisMonth: typeof r.proBuildsThisMonth === "number" && r.proBuildsThisMonth >= 0 ? Math.floor(r.proBuildsThisMonth) : null,
       month: typeof r.month === "string" && /^\d{4}-\d{2}$/.test(r.month) ? r.month : null,
@@ -182,14 +182,14 @@ export function createApi(opts: ApiOptions): Api {
  */
 export function describeApiError(e: unknown, what: "build" | "syllabus" | "ask" | "account" | "extract" | "transcribe"): string {
   if (what === "build") {
-    const retry = "Finale can't tell whether this Study Build was counted. Try again within 7 days with the material, class and exam date unchanged. After 7 days a retry may count as a new build.";
+    const retry = "FinaleIt can't tell whether this Study Build was counted. Try again within 7 days with the material, class and exam date unchanged. After 7 days a retry may count as a new build.";
     if (e instanceof ApiError && e.kind === "rejected") {
       return e.status === 409 ? `${e.message} ${retry}` : e.message;
     }
     if (e instanceof ApiError && (e.kind === "limit" || e.kind === "unauthorized")) return e.message;
     const detail = e instanceof ApiError && e.kind === "bad-response"
-      ? "Finale couldn't confirm the study set. The server must support build receipts."
-      : "Finale didn't get a confirmed answer from the server.";
+      ? "FinaleIt couldn't confirm the study set. The server must support build receipts."
+      : "FinaleIt didn't get a confirmed answer from the server.";
     return `${detail} ${retry}`;
   }
   if (e instanceof ApiError && e.kind === "rejected" && e.status === 409 && what !== "account") {
@@ -200,20 +200,20 @@ export function describeApiError(e: unknown, what: "build" | "syllabus" | "ask" 
   if (!(e instanceof ApiError)) return what === "account" ? "Something went wrong. Nothing was deleted. Try again." : "Something went wrong. Nothing was spent. Try again.";
   if (what === "account") {
     return e.kind === "unauthorized" ? "Your sign in has expired. Sign in again, then delete your account. Nothing was deleted."
-      : e.kind === "unreachable" ? "Finale can't reach its server right now, so your account can't be deleted yet. Nothing was deleted. Try again when you're online."
+      : e.kind === "unreachable" ? "FinaleIt can't reach its server right now, so your account can't be deleted yet. Nothing was deleted. Try again when you're online."
       : "The server had a problem. Nothing was deleted. Try again in a moment.";
   }
   switch (e.kind) {
     case "unreachable":
       return what === "syllabus"
-        ? "Finale can't reach its server right now, so the syllabus can't be read. You can add the dates by hand instead. No Study Build is used."
-        : "Finale can't reach its server right now, so this can't be answered. Your saved material still works.";
+        ? "FinaleIt can't reach its server right now, so the syllabus can't be read. You can add the dates by hand instead. No Study Build is used."
+        : "FinaleIt can't reach its server right now, so this can't be answered. Your saved material still works.";
     case "unauthorized":
-      return "Finale needs you signed in for this, or your sign in has expired. Sign in, then retry. Nothing was spent.";
+      return "FinaleIt needs you signed in for this, or your sign in has expired. Sign in, then retry. Nothing was spent.";
     case "limit":
       return "You've reached an allowance for now. Nothing was spent.";
     case "bad-response":
-      return "The server sent back something Finale couldn't use. Nothing was spent. Try again in a moment.";
+      return "The server sent back something FinaleIt couldn't use. Nothing was spent. Try again in a moment.";
     default:
       return "The server had a problem. Nothing was spent. Try again in a moment.";
   }
@@ -228,13 +228,13 @@ function describeFileError(e: unknown, what: "extract" | "transcribe"): string {
       // The server said why in plain words, and it only says "nothing was uploaded or spent" when that is so.
       return /nothing was (uploaded|spent)/i.test(e.message) ? e.message : `${e.message} Nothing was spent.`;
     case "unreachable":
-      return `Finale can't reach its server right now, so the ${noun} can't be read. Nothing was spent. You can paste the text instead.`;
+      return `FinaleIt can't reach its server right now, so the ${noun} can't be read. Nothing was spent. You can paste the text instead.`;
     case "unauthorized":
-      return "Finale needs you signed in for this, or your sign in has expired. Sign in, then retry. Nothing was spent.";
+      return "FinaleIt needs you signed in for this, or your sign in has expired. Sign in, then retry. Nothing was spent.";
     case "limit":
       return what === "transcribe" ? "This month's transcription allowance is used up, and it starts over next month. Nothing was spent." : "You've reached an allowance for now. Nothing was spent.";
     case "bad-response":
-      return `The server sent back something Finale couldn't use. Nothing was spent. Try again in a moment.`;
+      return `The server sent back something FinaleIt couldn't use. Nothing was spent. Try again in a moment.`;
     default:
       return what === "transcribe" && e.status === 503 ? "Lecture transcription isn't switched on for this account right now. Nothing was spent. You can paste the text instead."
         : what === "transcribe" ? "Transcription isn't available right now. Nothing was spent. Try again in a moment." : "Reading files isn't available right now. Nothing was spent. Try again in a moment, or paste the text.";
