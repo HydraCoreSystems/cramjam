@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Finale",
+    "name": "FinaleIt",
     "slug": "cramjam",
     "scheme": "cramjam",
     "version": "1.0.0",
@@ -66,9 +66,9 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Finale uses the camera to photograph your notes and syllabus. The text is read on your device and only the text is sent.",
-          "photosPermission": "Finale reads photos you choose, such as notes or a syllabus. The text is read on your device and only the text is sent.",
-          "microphonePermission": "Finale uses the microphone only when you tap RECORD A LECTURE. The recording is sent to Finale's server to be turned into text. Finale attempts to delete the upload after processing."
+          "cameraPermission": "FinaleIt uses the camera to photograph your notes and syllabus. The text is read on your device and only the text is sent.",
+          "photosPermission": "FinaleIt reads photos you choose, such as notes or a syllabus. The text is read on your device and only the text is sent.",
+          "microphonePermission": "FinaleIt uses the microphone only when you tap RECORD A LECTURE. The recording is sent to FinaleIt's server to be turned into text. FinaleIt attempts to delete the upload after processing."
         }
       ],
       "expo-iap",
@@ -76,7 +76,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Finale uses the microphone only when you tap RECORD A LECTURE. The recording is sent to Finale's server to be turned into text. Finale attempts to delete the upload after processing.",
+          "microphonePermission": "FinaleIt uses the microphone only when you tap RECORD A LECTURE. The recording is sent to FinaleIt's server to be turned into text. FinaleIt attempts to delete the upload after processing.",
           "recordAudioAndroid": true,
           "enableBackgroundRecording": false,
           "enableBackgroundPlayback": false

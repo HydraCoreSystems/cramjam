@@ -66,7 +66,7 @@ export default function Plan() {
               {d.topics.length ? <Text style={{ color: C.yellow, fontWeight: "800" }}>Focus: {d.topics.join(", ")}</Text> : null}
             </Card>
           ))}
-          <Note tone="info">Reminders for your exams and due dates are local notifications on this device. Finale sets them up to 90 days ahead and refreshes them every time the app opens, so a far off final is picked up as it comes inside that window.</Note>
+          <Note tone="info">Reminders for your exams and due dates are local notifications on this device. FinaleIt sets them up to 90 days ahead and refreshes them every time the app opens, so a far off final is picked up as it comes inside that window.</Note>
         </>
       )}
     </Screen>

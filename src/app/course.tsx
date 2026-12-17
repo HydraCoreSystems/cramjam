@@ -41,7 +41,7 @@ export default function Course() {
 
   const take = async (r: Awaited<ReturnType<typeof fromFile>>) => {
     if (!r.ok) {
-      if (r.needsSignIn) { pending.current = r.retry ?? null; setNeedSignIn(true); setMessage(r.retry ? "Sign in below. Finale will read the same file as soon as you are signed in. Nothing was spent." : "Sign in below, then choose the file again. Nothing was spent."); return; }
+      if (r.needsSignIn) { pending.current = r.retry ?? null; setNeedSignIn(true); setMessage(r.retry ? "Sign in below. FinaleIt will read the same file as soon as you are signed in. Nothing was spent." : "Sign in below, then choose the file again. Nothing was spent."); return; }
       if (!r.cancelled) setMessage(r.message);
       return;
     }
@@ -103,7 +103,7 @@ export default function Course() {
         <DraftEditor items={draft.items} onChange={items => setDraft({ ...draft, items })} newId={() => Crypto.randomUUID()} />
         {warnings.length ? <Note tone="warn" title="CHECK THESE">{warnings.map(x => x.message).join("\n")}</Note> : null}
         {problems.length ? <Note tone="bad" title="FIX THESE FIRST">{problems.join("\n")}</Note> : null}
-        {hasCourse && free ? <Note tone="warn">Free includes two courses a month, and you have used them this month. You can finish reading this syllabus now, but saving another course needs Finale Pro, or you can wait for next month.</Note> : null}
+        {hasCourse && free ? <Note tone="warn">Free includes two courses a month, and you have used them this month. You can finish reading this syllabus now, but saving another course needs FinaleIt Pro, or you can wait for next month.</Note> : null}
         <Btn label="SAVE THIS COURSE" onPress={save} busy={saving} />
         <Text style={{ color: C.green, fontWeight: "900", textAlign: "center", fontSize: 12, letterSpacing: 1 }}>SYLLABUS SETUP NEVER SPENDS A STUDY BUILD</Text>
       </Screen>
@@ -116,14 +116,14 @@ export default function Course() {
     <Screen>
       <Kicker>SYLLABUS FIRST</Kicker>
       <H1>Start with the syllabus</H1>
-      <Body>Upload it free. Confirm every date and weight before Finale creates your course.</Body>
-      {hasCourse && free ? <Note tone="info">You have used your two free courses this month. They refill when a new month starts. You can read another syllabus, but saving it as a new course needs Finale Pro until then.</Note> : null}
+      <Body>Upload it free. Confirm every date and weight before FinaleIt creates your course.</Body>
+      {hasCourse && free ? <Note tone="info">You have used your two free courses this month. They refill when a new month starts. You can read another syllabus, but saving it as a new course needs FinaleIt Pro until then.</Note> : null}
       <Card title="DROP IN YOUR SYLLABUS" accent={C.yellow}>
         <Btn label="PDF OR POWERPOINT (NEEDS SIGN IN)" onPress={() => void runDoor(door, true, () => fromFile("remote"))} />
         <Btn kind="ghost" label="TEXT FILE, WORD FILE OR SCREENSHOT" onPress={() => void runDoor(door, false, () => fromFile("local"))} />
         <Btn kind="violet" label="TAKE A PHOTO" onPress={async () => take(await fromPhoto("camera"))} />
         <Btn kind="ghost" label="PHOTOS FROM YOUR LIBRARY" onPress={async () => take(await fromPhoto("library"))} />
-        <Body>Text files, Word files and photos are read on your device. A PDF or PowerPoint (.pptx) file is sent to Finale's server for temporary processing. Reading a syllabus never uses a Study Build. Using Google Slides? Export it as a PDF or PPTX first.</Body>
+        <Body>Text files, Word files and photos are read on your device. A PDF or PowerPoint (.pptx) file is sent to FinaleIt's server for temporary processing. Reading a syllabus never uses a Study Build. Using Google Slides? Export it as a PDF or PPTX first.</Body>
       </Card>
       {message ? <Note tone="warn">{message}</Note> : null}
       <Card title="OR PASTE THE TEXT">
@@ -134,8 +134,8 @@ export default function Course() {
         <Btn label="READ MY SYLLABUS" onPress={() => void read()} disabled={!ready} />
         {!ready && text.length > 0 ? <Body>That looks short. Paste the whole syllabus for the best result.</Body> : null}
       </Card>
-      <Note tone="info" title="WHERE YOUR SYLLABUS GOES">The text of your syllabus is sent to Finale's AI service to find the dates and weights. Reading a syllabus creates no Study Build request record. Finale keeps a durable server request record for 7 days when you generate a Study Build. Monthly usage counts are stored separately. A PDF or PowerPoint file is uploaded temporarily for that one job and Finale attempts to delete the uploads after processing. Failed or abandoned uploads can remain until cleanup.</Note>
-      {needSignIn ? <SignIn why="Finale's AI reads your syllabus on its server, and the server has to know whose allowance it is, so it needs your account first. Reading a syllabus still never uses a Study Build." onDone={() => {
+      <Note tone="info" title="WHERE YOUR SYLLABUS GOES">The text of your syllabus is sent to FinaleIt's AI service to find the dates and weights. Reading a syllabus creates no Study Build request record. FinaleIt keeps a durable server request record for 7 days when you generate a Study Build. Monthly usage counts are stored separately. A PDF or PowerPoint file is uploaded temporarily for that one job and FinaleIt attempts to delete the uploads after processing. Failed or abandoned uploads can remain until cleanup.</Note>
+      {needSignIn ? <SignIn why="FinaleIt's AI reads your syllabus on its server, and the server has to know whose allowance it is, so it needs your account first. Reading a syllabus still never uses a Study Build." onDone={() => {
         const job = pending.current; pending.current = null;
         const snap = readJob.current; readJob.current = null;
         setNeedSignIn(false);

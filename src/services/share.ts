@@ -7,7 +7,7 @@ const safeName = (s: string) => s.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|
 
 /** Writes a deck file to the cache and opens the share sheet. */
 export async function shareDeckFile(title: string, json: string): Promise<boolean> {
-  const file = new File(Paths.cache, `${safeName(title)}.cramjam`);
+  const file = new File(Paths.cache, `${safeName(title)}.finaleit`);
   if (file.exists) file.delete();
   file.create();
   file.write(json);
@@ -18,12 +18,12 @@ export async function shareDeckFile(title: string, json: string): Promise<boolea
 
 /** Writes a backup file and opens the share sheet so the student can save it anywhere. */
 export async function shareBackupFile(json: string): Promise<boolean> {
-  const file = new File(Paths.cache, "finale-backup.json");
+  const file = new File(Paths.cache, "finaleit-backup.json");
   if (file.exists) file.delete();
   file.create();
   file.write(json);
   if (!(await Sharing.isAvailableAsync())) return false;
-  await Sharing.shareAsync(file.uri, { mimeType: "application/json", dialogTitle: "Save your Finale backup", UTI: "public.json" });
+  await Sharing.shareAsync(file.uri, { mimeType: "application/json", dialogTitle: "Save your FinaleIt backup", UTI: "public.json" });
   return true;
 }
 

@@ -479,7 +479,7 @@ describe("set identity and the allowance view", () => {
     const h = harness();
     await h.store.init();
     const s = { ...h.store.getState(), entitlement: { until: h.clock.now + 1e9, boosts: 0, credited: [] }, proUsage: { month: "2026-10", used: 49 } };
-    expect(allowanceView(s as never, h.clock.now).text).toBe("Finale Pro");
+    expect(allowanceView(s as never, h.clock.now).text).toBe("FinaleIt Pro");
   });
 });
 

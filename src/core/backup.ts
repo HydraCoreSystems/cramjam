@@ -40,10 +40,10 @@ export async function exportBackup(s: AppState, sources: Record<string, string>,
 /** Verifies format, version and checksum, then runs every slice through the same repair checks
  * as launch. Any bad record refuses the whole import, so a damaged file never half replaces data. */
 export async function readBackup(text: string, sha256: (x: string) => Promise<string>): Promise<BackupPayload> {
-  let raw: unknown; try { raw = JSON.parse(text); } catch { throw new BackupError("That file is not a Finale backup."); }
+  let raw: unknown; try { raw = JSON.parse(text); } catch { throw new BackupError("That file is not a FinaleIt backup."); }
   const f = raw as Partial<BackupFile> | null;
-  if (!f || f.format !== BACKUP_FORMAT || !f.payload || typeof f.checksum !== "string") throw new BackupError("That file is not a Finale backup.");
-  if (typeof f.version !== "number" || f.version > BACKUP_VERSION) throw new BackupError("This backup was made by a newer version of Finale. Update the app to open it.");
+  if (!f || f.format !== BACKUP_FORMAT || !f.payload || typeof f.checksum !== "string") throw new BackupError("That file is not a FinaleIt backup.");
+  if (typeof f.version !== "number" || f.version > BACKUP_VERSION) throw new BackupError("This backup was made by a newer version of FinaleIt. Update the app to open it.");
   if ((await sha256(JSON.stringify(f.payload))) !== f.checksum) throw new BackupError("This backup file is damaged or was edited, so nothing was imported.");
   const p = f.payload as BackupPayload;
   const courses = checkCourses(p.courses), srs = checkSrs(p.srs), answers = checkAnswers(p.answers);
@@ -51,7 +51,7 @@ export async function readBackup(text: string, sha256: (x: string) => Promise<st
   const meta = checkMeta({ settings: p.settings, activity: p.activity, sessions: p.sessions });
   const builds = Array.isArray(p.builds) ? p.builds.map(b => checkBuild(b)) : [];
   if (!Array.isArray(p.builds) || [courses, srs, answers, mistakes, mock, meta].some(c => c.bad.length || c.wholeSliceBad) || builds.some(c => !c.value || c.bad.length || c.wholeSliceBad))
-    throw new BackupError("This backup holds records Finale could not read, so nothing was imported.");
+    throw new BackupError("This backup holds records FinaleIt could not read, so nothing was imported.");
   // The checked records are what imports, never the raw file slices: an extra or wrong typed field that the
   // repair checks rebuilt away cannot ride back in through a backup.
   return { courses: courses.value, builds: builds.map(c => c.value as FullBuild),

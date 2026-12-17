@@ -93,7 +93,7 @@ export function allowanceView(s: AppState, now: number): AllowanceView {
   if (pro) {
     const left = Math.max(0, PRO_MONTHLY_BUILDS - (s.proUsage.month >= monthKey(now) ? s.proUsage.used : 0));
     const low = left <= 5;
-    return { pro, boosts, low, text: low ? `Finale Pro. ${left} base build${left === 1 ? "" : "s"} left this month${extra}` : `Finale Pro${extra}` };
+    return { pro, boosts, low, text: low ? `FinaleIt Pro. ${left} base build${left === 1 ? "" : "s"} left this month${extra}` : `FinaleIt Pro${extra}` };
   }
   const left = Math.max(0, FREE_BUILDS_PER_MONTH - counterNow(s.counter, now).builds);
   return { pro, boosts, low: left + boosts === 0, text: `${left} of ${FREE_BUILDS_PER_MONTH} free Study Builds left this month${extra}` };

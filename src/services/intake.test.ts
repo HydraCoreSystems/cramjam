@@ -94,7 +94,7 @@ describe("fromFile Word handling", () => {
     state.asset.name = name;
     const r = await fromFile();
     expect(r.ok).toBe(false);
-    expect(r.ok === false && r.message).toContain("needs a reader Finale doesn't have yet");
+    expect(r.ok === false && r.message).toContain("needs a reader FinaleIt doesn't have yet");
   });
 });
 

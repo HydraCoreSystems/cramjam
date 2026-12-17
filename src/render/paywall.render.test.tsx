@@ -42,8 +42,8 @@ vi.mock("../services/iap", async () => {
       if (holder.catalog === "fails") throw new Error("catalog down");
       if (holder.catalog === "hangs") return new Promise<never>(() => {});
       return [
-        { sku: PLAN_ANNUAL, title: "Finale Pro Annual", price: holder.prices[0], trial: false, trialLength: null },
-        { sku: PLAN_MONTHLY, title: "Finale Pro Monthly", price: holder.prices[1], trial: false, trialLength: null },
+        { sku: PLAN_ANNUAL, title: "FinaleIt Pro Annual", price: holder.prices[0], trial: false, trialLength: null },
+        { sku: PLAN_MONTHLY, title: "FinaleIt Pro Monthly", price: holder.prices[1], trial: false, trialLength: null },
         { sku: BOOST_TEN, title: "Finals Boost", price: holder.prices[2], trial: false, trialLength: null },
       ];
     },
@@ -90,7 +90,7 @@ describe("rendered paywall: honest words about the allowance", () => {
     await mountPaywall({ used: 0 });
     expect(screen.queryByText(/used this month's free Study Builds/)).toBeNull();
     expect(screen.getByText(/5 free Study Builds left this month/)).toBeTruthy();
-    expect(screen.getByText("Finale Pro")).toBeTruthy();
+    expect(screen.getByText("FinaleIt Pro")).toBeTruthy();
     expect(screen.queryByText(/nothing is needed to keep going/)).toBeNull();
   });
 
@@ -141,7 +141,7 @@ describe("rendered paywall: honest words about the allowance", () => {
     ui.rerender(<Paywall />);
     await settle();
     expect(screen.getByText("YOU'RE IN")).toBeTruthy();
-    expect(screen.getByText(/Your Finale Pro plan is active/)).toBeTruthy();
+    expect(screen.getByText(/Your FinaleIt Pro plan is active/)).toBeTruthy();
     expect(screen.queryByText(/Pro Study Builds on your account are used/)).toBeNull();
   });
 
@@ -167,7 +167,7 @@ describe("rendered paywall: honest words about the allowance", () => {
 
   it("Pro on a build reason gets its own heading, not the free spent heading", async () => {
     await mountPaywall({ used: 5, pro: true });
-    expect(screen.getByText(/Your Finale Pro plan is active/)).toBeTruthy();
+    expect(screen.getByText(/Your FinaleIt Pro plan is active/)).toBeTruthy();
     expect(screen.queryByText(/used this month's free Study Builds/)).toBeNull();
     expect(screen.queryByText(/You've used this month's builds/)).toBeNull();
   });
@@ -179,7 +179,7 @@ describe("rendered paywall: honest words about the allowance", () => {
     holder.app = { store: h.store, state: h.store.getState(), now: h.clock.now };
     ui.rerender(<Paywall />);
     expect(screen.getByText("YOU'RE IN")).toBeTruthy();
-    expect(screen.getByText(/Your Finale Pro plan is active/)).toBeTruthy();
+    expect(screen.getByText(/Your FinaleIt Pro plan is active/)).toBeTruthy();
     expect(screen.queryByText(/used this month's free Study Builds/)).toBeNull();
     expect(screen.queryByText(/free Study Builds? left this month/)).toBeNull();
   });
@@ -193,8 +193,8 @@ describe("rendered paywall: a plan that is already active", () => {
       const { ui } = await mountPaywall({ used: 5, pro: true, reason });
       await settle();
       expect(holder.catalogs).toBeGreaterThan(0);
-      expect(screen.getByText("Finale Pro")).toBeTruthy();
-      expect(screen.getByText(/Your Finale Pro plan is active/)).toBeTruthy();
+      expect(screen.getByText("FinaleIt Pro")).toBeTruthy();
+      expect(screen.getByText(/Your FinaleIt Pro plan is active/)).toBeTruthy();
       expect(screen.queryByText(/used this month's free Study Builds/)).toBeNull();
       expect(screen.queryByText(/Your two free courses are used/)).toBeNull();
       expect(screen.queryByText(/used this month's free mock exams/)).toBeNull();
@@ -215,7 +215,7 @@ describe("rendered paywall: a plan that is already active", () => {
       ui.rerender(<Paywall />);
       await settle();
       expect(screen.getByText("YOU'RE IN")).toBeTruthy();
-      expect(screen.getByText(/Your Finale Pro plan is active/)).toBeTruthy();
+      expect(screen.getByText(/Your FinaleIt Pro plan is active/)).toBeTruthy();
       expect(screen.queryByText(/Your two free courses are used/)).toBeNull();
       expect(screen.queryByText(/used this month's free mock exams/)).toBeNull();
       expect(screen.queryByText("CHOOSE ANNUAL")).toBeNull();

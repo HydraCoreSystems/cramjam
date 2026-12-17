@@ -18,8 +18,8 @@ const HEAD: Record<PaywallReason, { title: string; body: string }> = {
   "pro-exhausted": { title: "You've used this month's builds", body: "A Finals Boost adds more Study Builds right now, and they never expire. Everything you've already built stays free." },
   course: { title: "Your two free courses are used", body: "Pro adds every class you take. Your two free courses refill when a new month starts. Reading a syllabus never uses a Study Build, and your courses stay yours." },
   mock: { title: "You've used this month's free mock exams", body: "Your free mock exams refill next month. Pro gives you as many timed mock exams as you want. Your report cards stay in your history." },
-  "server-build-limit": { title: "You've reached this month's Study Build limit", body: `Finale's server says this month's Study Builds on your account are used. Free includes ${FREE_BUILDS_PER_MONTH} Study Builds a month and Pro includes ${PRO_MONTHLY_BUILDS}. They refill when a new month starts. Everything you've already built stays yours.` },
-  "server-ask-limit": { title: "You've reached this month's tutor asks", body: "Finale's server says this month's tutor asks are used. They refill when a new month starts. Pro and a Finals Boost do not add tutor asks, so nothing here can raise this limit. Everything you've already built stays yours." },
+  "server-build-limit": { title: "You've reached this month's Study Build limit", body: `FinaleIt's server says this month's Study Builds on your account are used. Free includes ${FREE_BUILDS_PER_MONTH} Study Builds a month and Pro includes ${PRO_MONTHLY_BUILDS}. They refill when a new month starts. Everything you've already built stays yours.` },
+  "server-ask-limit": { title: "You've reached this month's tutor asks", body: "FinaleIt's server says this month's tutor asks are used. They refill when a new month starts. Pro and a Finals Boost do not add tutor asks, so nothing here can raise this limit. Everything you've already built stays yours." },
 };
 const REASONS: readonly PaywallReason[] = ["build", "pro-exhausted", "course", "mock", "server-build-limit", "server-ask-limit"];
 /** The reasons that stand on a device count, so the account must be known first. */
@@ -27,7 +27,7 @@ const needsAccount = (r: PaywallReason) => r === "build" || r === "pro-exhausted
 /** These reasons stand on the free allowance, which an active plan already covers. */
 const planCovers = (r: PaywallReason) => r === "build" || r === "course" || r === "mock";
 /** The one heading an active plan gets, so no reason can tell Pro that a free allowance ran out. */
-const PRO_ACTIVE = { title: "Finale Pro", body: "Your Finale Pro plan is active. It adds Study Builds every month, unlimited courses and unlimited timed mock exams. Nothing is charged unless you choose another plan." };
+const PRO_ACTIVE = { title: "FinaleIt Pro", body: "Your FinaleIt Pro plan is active. It adds Study Builds every month, unlimited courses and unlimited timed mock exams. Nothing is charged unless you choose another plan." };
 /** An allowlist, never a property test: a missing, unknown or prototype name such as "constructor" is a build reason. */
 export const paywallReason = (raw: string | string[] | null | undefined): PaywallReason => {
   const one = Array.isArray(raw) ? raw[0] : raw;
@@ -103,22 +103,22 @@ export default function Paywall() {
   const freeLeft = Math.max(0, FREE_BUILDS_PER_MONTH - counterNow(state.counter, now).builds);
   const boostsLeft = state.entitlement.boosts;
   const head = accountFirst
-    ? { title: "Sign in first", body: "Your free Study Builds and your plan belong to your account. Finale cannot show your plan, or sell you one, until it knows who you are." }
+    ? { title: "Sign in first", body: "Your free Study Builds and your plan belong to your account. FinaleIt cannot show your plan, or sell you one, until it knows who you are." }
     : nowPro && planCovers(r)
       ? PRO_ACTIVE
       : r === "build" && freeLeft > 0
-        ? { title: "Finale Pro", body: `You still have ${freeLeft} free Study Build${freeLeft === 1 ? "" : "s"} left this month. Pro adds more Study Builds, unlimited courses and unlimited timed mock exams. Nothing is charged unless you choose a plan.` }
+        ? { title: "FinaleIt Pro", body: `You still have ${freeLeft} free Study Build${freeLeft === 1 ? "" : "s"} left this month. Pro adds more Study Builds, unlimited courses and unlimited timed mock exams. Nothing is charged unless you choose a plan.` }
         : r === "server-build-limit" && nowPro && !startPro
           ? PRO_ACTIVE
           : r === "server-build-limit"
           ? { title: HEAD[r].title, body: nowPro
-              ? `Finale's server says this month's Pro Study Builds on your account are used. Pro includes ${state.serverLimits?.monthlyBuilds ?? PRO_MONTHLY_BUILDS} Study Builds a month, and they refill when a new month starts. Everything you've already built stays yours.`
-              : `Finale's server says this month's free Study Builds on your account are used. Free includes ${FREE_BUILDS_PER_MONTH} Study Builds a month and Pro includes ${state.serverLimits?.monthlyBuilds ?? PRO_MONTHLY_BUILDS}. Your free Study Builds refill when a new month starts. Everything you've already built stays yours.` }
+              ? `FinaleIt's server says this month's Pro Study Builds on your account are used. Pro includes ${state.serverLimits?.monthlyBuilds ?? PRO_MONTHLY_BUILDS} Study Builds a month, and they refill when a new month starts. Everything you've already built stays yours.`
+              : `FinaleIt's server says this month's free Study Builds on your account are used. Free includes ${FREE_BUILDS_PER_MONTH} Study Builds a month and Pro includes ${state.serverLimits?.monthlyBuilds ?? PRO_MONTHLY_BUILDS}. Your free Study Builds refill when a new month starts. Everything you've already built stays yours.` }
           : HEAD[r];
 
   return (
     <Screen backLabel="NOT NOW">
-      <Kicker>{accountFirst ? "YOUR PLAN" : "FINALE PRO"}</Kicker>
+      <Kicker>{accountFirst ? "YOUR PLAN" : "FINALEIT PRO"}</Kicker>
       <H1>{head.title}</H1>
       <Body>{head.body}</Body>
       {accountFirst ? <SignIn onDone={() => undefined} why={`Sign in with ${signInProvider()}. Your plan and your free Study Builds belong to your account.`} /> : null}
@@ -162,7 +162,7 @@ export default function Paywall() {
 
       {msg ? <Note tone="info">{msg}</Note> : null}
       {iapAvailable() && !accountFirst ? <Btn kind="ghost" label="RESTORE PURCHASES" busy={pending === "restore"} disabled={!!pending} onPress={doRestore} /> : null}
-      {state.serverLimits ? <Body>{`Monthly server limits, as Finale's server reports them: ${state.serverLimits.monthlySyllabuses} syllabus readings, ${state.serverLimits.monthlyAsks} tutor asks, and ${state.serverLimits.monthlyTranscribeCeiling} transcription minutes at most on any plan. They refill each month.`}</Body> : null}
+      {state.serverLimits ? <Body>{`Monthly server limits, as FinaleIt's server reports them: ${state.serverLimits.monthlySyllabuses} syllabus readings, ${state.serverLimits.monthlyAsks} tutor asks, and ${state.serverLimits.monthlyTranscribeCeiling} transcription minutes at most on any plan. They refill each month.`}</Body> : null}
       <Label>SUBSCRIPTION TERMS</Label>
       <Body>Subscriptions renew automatically unless cancelled at least 24 hours before the end of the current period. {Platform.OS === "android" ? "Payment is charged to your Google Play account. Manage or cancel any time in Google Play, under Payments and subscriptions." : "Payment is charged to your Apple ID. Manage or cancel any time in Settings, then Apple ID, then Subscriptions."} Studying material you've already built is always free.</Body>
       {termsUrl(Platform.OS) ? <Btn small kind="ghost" label="TERMS OF USE" onPress={() => void Linking.openURL(termsUrl(Platform.OS)!)} /> : null}

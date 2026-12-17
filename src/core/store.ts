@@ -487,7 +487,7 @@ export class AppStore {
       if (checkedPending.bad.length || checkedPending.wholeSliceBad) {
         // The cleaned record replaces the stored one on the next save, so a bad entry must be safely set aside first.
         const kept = await this.quarantine("pendingBuilds", checkedPending.bad.length ? checkedPending.bad : [rawPending]);
-        if (!kept) return this.buildSaveError("Finale could not set aside a damaged build record. Free up space and try again.");
+        if (!kept) return this.buildSaveError("FinaleIt could not set aside a damaged build record. Free up space and try again.");
       }
       const pending = checkedPending.value as Record<string, PendingBuild>;
       const now = this.d.now();
@@ -514,7 +514,7 @@ export class AppStore {
       }
       const verified = await this.savePendingBuilds(pending);
       if (!verified || !/^[A-Za-z0-9_-]{8,80}$/.test(job.requestId)) {
-        return this.buildSaveError("Finale could not save this build request. Free up space and try again.");
+        return this.buildSaveError("FinaleIt could not save this build request. Free up space and try again.");
       }
 
       // A journaled spend already has a validated receipt and a verified set on disk.
